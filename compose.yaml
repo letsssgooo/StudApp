@@ -1,0 +1,58 @@
+services:
+  db:
+    image: postgres:18.7-alpine3.24
+    environment:
+      POSTGRES_DB: studapp
+      POSTGRES_USER: ${FLYWAY_USER:-studapp}
+      POSTGRES_PASSWORD: ${FLYWAY_PASSWORD:-studapp}
+    ports:
+      - "127.0.0.1:${POSTGRES_PORT:-5433}:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
+      interval: 2s
+      timeout: 3s
+      retries: 15
+      start_period: 10s
+
+  flyway:
+    image: redgate/flyway:13.13.0
+    working_dir: /flyway
+    environment:
+      FLYWAY_URL: jdbc:postgresql://db:5432/studapp?sslmode=disable
+      FLYWAY_USER: ${FLYWAY_USER:-studapp}
+      FLYWAY_PASSWORD: ${FLYWAY_PASSWORD:-studapp}
+    volumes:
+      - ./migrations:/flyway/migrations:ro
+      - ./flyway.toml:/flyway/flyway.toml:ro
+    command: ["-configFiles=/flyway/flyway.toml", "migrate"]
+    depends_on:
+      db:
+        condition: service_healthy
+
+  app:
+    build: .
+    environment:
+      HTTP_ADDR: :8080
+      DATABASE_URL: postgres://db:5432/studapp?sslmode=disable
+      PGUSER: ${FLYWAY_USER:-studapp}
+      PGPASSWORD: ${FLYWAY_PASSWORD:-studapp}
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+    ports:
+      - "127.0.0.1:${APP_PORT:-8080}:8080"
+    depends_on:
+      db:
+        condition: service_healthy
+      flyway:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/health"]
+      interval: 5s
+      timeout: 3s
+      retries: 3
+      start_period: 5s
+    stop_grace_period: 10s
+
+volumes:
+  postgres_data:

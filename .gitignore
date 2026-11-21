@@ -1,33 +1,39 @@
-# If you prefer the allow list template instead of the deny list, see community template:
+/.tools/
+
+# Шаблон со списком разрешенных файлов вместо списка исключений
 # https://github.com/github/gitignore/blob/main/community/Golang/Go.AllowList.gitignore
 #
-# Binaries for programs and plugins
+# Бинарные файлы программ и плагинов
+/bin/
 *.exe
 *.exe~
 *.dll
 *.so
 *.dylib
 
-# Test binary, built with `go test -c`
+# Бинарный файл проверок, собранный командой `go test -c`
 *.test
 
-# Code coverage profiles and other test artifacts
+# Отчеты о покрытии и другие результаты проверок
 *.out
 coverage.*
 !coverage.go
 *.coverprofile
 profile.cov
 
-# Dependency directories (remove the comment below to include it)
+# Сгенерированный код OpenAPI
+/internal/gen/openapi/
+
+# Каталог зависимостей. Раскомментируйте строку, чтобы исключить его из Git
 # vendor/
 
-# Go workspace file
+# Файлы рабочего пространства Go
 go.work
 go.work.sum
 
-# env file
+# Локальные переменные окружения
 .env
 
-# Editor/IDE
-# .idea/
-# .vscode/
+# Настройки редакторов и IDE
+.idea/
+.vscode/

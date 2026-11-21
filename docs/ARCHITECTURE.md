@@ -8,7 +8,8 @@
 
 - **Go** — backend; **PostgreSQL** — база данных.
 - **chi** — HTTP-маршруты и middleware.
-- **golang-migrate** — SQL-миграции `.up.sql` / `.down.sql`.
+- **pgx/v5** и **pgxpool** - драйвер PostgreSQL и пул соединений.
+- **Flyway** - версионные SQL-миграции `migrations/V<версия>__<описание>.sql`, применение отдельным сервисом Docker Compose перед запуском backend.
 - **log/slog** — структурированные логи.
 - **Docker + Docker Compose** — локальный запуск.
 - **testing + httptest** — тесты; PostgreSQL — интеграционные проверки.

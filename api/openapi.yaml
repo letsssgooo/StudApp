@@ -2,4 +2,45 @@ openapi: 3.0.3
 info:
   title: StudApp API
   version: 0.0.0
-paths: {}
+paths:
+  /health:
+    get:
+      operationId: getHealth
+      summary: Проверить готовность приложения и доступность PostgreSQL
+      description: Проверка PostgreSQL ограничена двумя секундами. Учетные данные и детали ошибок скрыты.
+      responses:
+        '200':
+          description: Приложение и PostgreSQL доступны
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HealthResponse'
+              example:
+                status: ok
+        '503':
+          description: PostgreSQL недоступна или превышено время проверки
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HealthResponse'
+              example:
+                status: unavailable
+        '500':
+          description: Внутренняя ошибка обработчика
+          content:
+            text/plain:
+              schema:
+                type: string
+components:
+  schemas:
+    HealthResponse:
+      type: object
+      additionalProperties: false
+      required:
+        - status
+      properties:
+        status:
+          type: string
+          enum:
+            - ok
+            - unavailable
