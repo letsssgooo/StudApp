@@ -9,11 +9,11 @@
 - **Go** — backend; **PostgreSQL** — база данных.
 - **chi** — HTTP-маршруты и middleware.
 - **pgx/v5** и **pgxpool** - драйвер PostgreSQL и пул соединений.
-- **Flyway** - версионные SQL-миграции `migrations/V<версия>__<описание>.sql`, применение отдельным сервисом Docker Compose перед запуском backend.
+- **Flyway** - версионные SQL-миграции `backend/migrations/V<версия>__<описание>.sql`, применение отдельным сервисом Docker Compose перед запуском backend.
 - **log/slog** — структурированные логи.
 - **Docker + Docker Compose** — локальный запуск.
 - **testing + httptest** — тесты; PostgreSQL — интеграционные проверки.
-- **OpenAPI** — спецификация API в `api/`.
+- **OpenAPI** — спецификация API в `backend/api/`.
 
 ## Модульный монолит
 

@@ -1,0 +1,722 @@
+openapi: 3.0.3
+info:
+  title: StudApp API
+  version: 0.0.0
+paths:
+  /health:
+    get:
+      operationId: getHealth
+      summary: Проверить готовность приложения и доступность PostgreSQL
+      description: Проверка PostgreSQL ограничена двумя секундами. Учетные данные и детали ошибок скрыты.
+      responses:
+        '200':
+          description: Приложение и PostgreSQL доступны
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HealthResponse'
+              example:
+                status: ok
+        '503':
+          description: PostgreSQL недоступна или превышено время проверки
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HealthResponse'
+              example:
+                status: unavailable
+        '500':
+          description: Внутренняя ошибка обработчика
+          content:
+            text/plain:
+              schema:
+                type: string
+  /api/account/register:
+    post:
+      operationId: register
+      summary: Создать учетную запись по email и паролю
+      description: Для входа после регистрации используется отдельный запрос login.
+      parameters:
+        - $ref: '#/components/parameters/Origin'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [email, password]
+              properties:
+                email: {type: string, format: email, maxLength: 254}
+                password: {type: string, format: password, minLength: 8, maxLength: 128, writeOnly: true}
+      responses:
+        '201':
+          description: Учетная запись создана
+        '400': {$ref: '#/components/responses/InvalidRequest'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '409': {$ref: '#/components/responses/RecordConflict'}
+        '429': {$ref: '#/components/responses/Busy'}
+        default: {$ref: '#/components/responses/Failure'}
+  /api/account/login:
+    post:
+      operationId: login
+      summary: Войти с email и паролем
+      parameters:
+        - $ref: '#/components/parameters/Origin'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, password]
+              properties:
+                email: {type: string, format: email}
+                password: {type: string, format: password, writeOnly: true}
+      responses:
+        '204':
+          description: Вход выполнен, браузеру передана cookie
+          headers:
+            Set-Cookie: {schema: {type: string}}
+        '400': {$ref: '#/components/responses/InvalidRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '429': {$ref: '#/components/responses/Busy'}
+        default: {$ref: '#/components/responses/Failure'}
+  /api/account/session:
+    get:
+      operationId: getSession
+      summary: Загрузить кабинет по действующей cookie
+      security: [{sessionCookie: []}]
+      responses:
+        '200': {$ref: '#/components/responses/Session'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+        default: {$ref: '#/components/responses/Failure'}
+  /api/account/session/institution:
+    put:
+      operationId: selectInstitution
+      summary: Выбрать доступное заведение в текущей сессии
+      security: [{sessionCookie: []}]
+      parameters:
+        - $ref: '#/components/parameters/Origin'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [institutionId]
+              properties:
+                institutionId: {type: integer, format: int64, minimum: 1}
+      responses:
+        '200': {$ref: '#/components/responses/Session'}
+        '400': {$ref: '#/components/responses/InvalidRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+        default: {$ref: '#/components/responses/Failure'}
+  /api/account/logout:
+    post:
+      operationId: logout
+      summary: Завершить текущую сессию и удалить cookie
+      parameters:
+        - $ref: '#/components/parameters/Origin'
+      responses:
+        '204': {description: Сессия завершена или уже отсутствует}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        default: {$ref: '#/components/responses/Failure'}
+  /api/administration/institutions/{institutionId}/groups:
+    parameters:
+      - {$ref: '#/components/parameters/institutionId'}
+    get:
+      operationId: listGroups
+      summary: Получить группы выбранного заведения
+      security: [{sessionCookie: []}]
+      responses:
+        '200':
+          description: Результат в выбранном заведении
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/AdminGroup'}
+        '400': {$ref: '#/components/responses/InvalidRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/RecordNotFound'}
+        default: {$ref: '#/components/responses/Failure'}
+    post:
+      operationId: createGroup
+      summary: Создать группу в выбранном заведении
+      security: [{sessionCookie: []}]
+      parameters:
+        - {$ref: '#/components/parameters/Origin'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/GroupName'}
+      responses:
+        '201':
+          description: Результат в выбранном заведении
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AdminGroup'}
+        '400': {$ref: '#/components/responses/InvalidRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/RecordNotFound'}
+        '409': {$ref: '#/components/responses/RecordConflict'}
+        default: {$ref: '#/components/responses/Failure'}
+  /api/administration/institutions/{institutionId}/groups/{groupId}/members:
+    parameters:
+      - {$ref: '#/components/parameters/institutionId'}
+      - {$ref: '#/components/parameters/groupId'}
+    get:
+      operationId: listGroupMembers
+      summary: Показать состав группы и роли участников
+      security: [{sessionCookie: []}]
+      responses:
+        '200':
+          description: Результат в выбранном заведении
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/AdminMember'}
+        '400': {$ref: '#/components/responses/InvalidRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/RecordNotFound'}
+        default: {$ref: '#/components/responses/Failure'}
+    post:
+      operationId: addGroupMember
+      summary: Добавить существующую учетную запись в группу и заведение по email
+      security: [{sessionCookie: []}]
+      parameters:
+        - {$ref: '#/components/parameters/Origin'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/MemberEmail'}
+      responses:
+        '200':
+          description: Результат в выбранном заведении
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AdminMember'}
+        '400': {$ref: '#/components/responses/InvalidRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/RecordNotFound'}
+        default: {$ref: '#/components/responses/Failure'}
+  /api/administration/institutions/{institutionId}/groups/{groupId}/members/{userId}:
+    parameters:
+      - {$ref: '#/components/parameters/institutionId'}
+      - {$ref: '#/components/parameters/groupId'}
+      - {$ref: '#/components/parameters/userId'}
+    delete:
+      operationId: removeGroupMember
+      summary: Исключить из группы и снять назначения этой группы
+      security: [{sessionCookie: []}]
+      parameters:
+        - {$ref: '#/components/parameters/Origin'}
+      responses:
+        '204':
+          description: Операция выполнена
+        '400': {$ref: '#/components/responses/InvalidRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/RecordNotFound'}
+        default: {$ref: '#/components/responses/Failure'}
+  /api/administration/institutions/{institutionId}/members:
+    parameters:
+      - {$ref: '#/components/parameters/institutionId'}
+    get:
+      operationId: listInstitutionMembers
+      summary: Получить до 15 участников выбранного заведения
+      description: Доступно администратору заведения. Участники упорядочены по ID.
+      security: [{sessionCookie: []}]
+      parameters:
+        - in: query
+          name: after
+          description: Значение nextAfter из предыдущей порции участников.
+          schema: {type: string, pattern: '^[1-9][0-9]*$'}
+      responses:
+        '200':
+          description: Порция участников в выбранном заведении
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AdminMemberPage'}
+        '400': {$ref: '#/components/responses/InvalidRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        default: {$ref: '#/components/responses/Failure'}
+    post:
+      operationId: addInstitutionMember
+      summary: Добавить существующую учетную запись в заведение по email
+      security: [{sessionCookie: []}]
+      parameters:
+        - {$ref: '#/components/parameters/Origin'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/MemberEmail'}
+      responses:
+        '200':
+          description: Результат в выбранном заведении
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AdminMember'}
+        '400': {$ref: '#/components/responses/InvalidRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/RecordNotFound'}
+        default: {$ref: '#/components/responses/Failure'}
+  /api/administration/institutions/{institutionId}/members/lookup:
+    parameters:
+      - {$ref: '#/components/parameters/institutionId'}
+    post:
+      operationId: findInstitutionMember
+      summary: Найти участника выбранного заведения по точному email
+      security: [{sessionCookie: []}]
+      parameters:
+        - {$ref: '#/components/parameters/Origin'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/MemberEmail'}
+      responses:
+        '200':
+          description: Результат в выбранном заведении
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AdminMember'}
+        '400': {$ref: '#/components/responses/InvalidRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/RecordNotFound'}
+        default: {$ref: '#/components/responses/Failure'}
+  /api/administration/institutions/{institutionId}/members/{userId}:
+    parameters:
+      - {$ref: '#/components/parameters/institutionId'}
+      - {$ref: '#/components/parameters/userId'}
+    delete:
+      operationId: removeInstitutionMember
+      summary: Прекратить членство и зависимые назначения в выбранном заведении
+      security: [{sessionCookie: []}]
+      parameters:
+        - {$ref: '#/components/parameters/Origin'}
+      responses:
+        '204':
+          description: Операция выполнена
+        '400': {$ref: '#/components/responses/InvalidRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/RecordNotFound'}
+        default: {$ref: '#/components/responses/Failure'}
+  /api/administration/institutions/{institutionId}/members/{userId}/roles:
+    parameters:
+      - {$ref: '#/components/parameters/institutionId'}
+      - {$ref: '#/components/parameters/userId'}
+    get:
+      operationId: listMemberRoles
+      summary: Получить назначения участника в выбранном заведении
+      security: [{sessionCookie: []}]
+      responses:
+        '200':
+          description: Результат в выбранном заведении
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/AdminRole'}
+        '400': {$ref: '#/components/responses/InvalidRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/RecordNotFound'}
+        default: {$ref: '#/components/responses/Failure'}
+    put:
+      operationId: assignRole
+      summary: Выдать роль участнику в указанной области
+      security: [{sessionCookie: []}]
+      parameters:
+        - {$ref: '#/components/parameters/Origin'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/AdminRole'}
+      responses:
+        '204':
+          description: Операция выполнена
+        '400': {$ref: '#/components/responses/InvalidRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/RecordNotFound'}
+        '409': {$ref: '#/components/responses/RecordConflict'}
+        default: {$ref: '#/components/responses/Failure'}
+    delete:
+      operationId: revokeRole
+      summary: Снять одно назначение в указанной области
+      security: [{sessionCookie: []}]
+      parameters:
+        - {$ref: '#/components/parameters/Origin'}
+        - name: name
+          in: query
+          required: true
+          schema: {$ref: '#/components/schemas/RoleName'}
+        - name: groupId
+          in: query
+          schema: {type: integer, format: int64, minimum: 1}
+        - name: disciplineId
+          in: query
+          schema: {type: integer, format: int64, minimum: 1}
+      responses:
+        '204':
+          description: Операция выполнена
+        '400': {$ref: '#/components/responses/InvalidRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/RecordNotFound'}
+        default: {$ref: '#/components/responses/Failure'}
+  /api/administration/institutions/{institutionId}/disciplines:
+    parameters:
+      - {$ref: '#/components/parameters/institutionId'}
+    get:
+      operationId: listDisciplines
+      summary: Показать доступные для администрирования дисциплины
+      security: [{sessionCookie: []}]
+      responses:
+        '200':
+          description: Результат в выбранном заведении
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/AdminDiscipline'}
+        '400': {$ref: '#/components/responses/InvalidRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/RecordNotFound'}
+        default: {$ref: '#/components/responses/Failure'}
+  /api/schedule/lessons:
+    parameters:
+      - {$ref: '#/components/parameters/scheduleInstitution'}
+    get:
+      operationId: scheduleWeek
+      summary: Занятия за неделю
+      security: [{sessionCookie: []}]
+      parameters:
+        - {in: query, name: week, description: Дата понедельника в часовом поясе заведения. По умолчанию используется текущая неделя., schema: {type: string, format: date}}
+      responses:
+        '200':
+          description: Успешно
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ScheduleWeek'}
+        '400': {$ref: '#/components/responses/InvalidRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+        default: {$ref: '#/components/responses/Failure'}
+    post:
+      operationId: createLesson
+      summary: Создать занятие
+      security: [{sessionCookie: []}]
+      parameters:
+        - {$ref: '#/components/parameters/Origin'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/NewLesson'}
+      responses:
+        '201':
+          description: Успешно
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ScheduleLesson'}
+        '400': {$ref: '#/components/responses/InvalidRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+        default: {$ref: '#/components/responses/Failure'}
+  /api/schedule/lessons/{id}:
+    parameters:
+      - {in: path, name: id, required: true, schema: {type: integer, format: int64, minimum: 1}}
+      - {$ref: '#/components/parameters/scheduleInstitution'}
+    get:
+      operationId: lessonDetail
+      summary: Карточка занятия и доступные записи
+      security: [{sessionCookie: []}]
+      responses:
+        '200':
+          description: Успешно
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/LessonDetail'}
+        '400': {$ref: '#/components/responses/InvalidRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+        '404': {$ref: '#/components/responses/RecordNotFound'}
+        default: {$ref: '#/components/responses/Failure'}
+    patch:
+      operationId: changeLesson
+      summary: Перенести или отменить занятие
+      security: [{sessionCookie: []}]
+      parameters:
+        - {$ref: '#/components/parameters/Origin'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/LessonChange'}
+      responses:
+        '200':
+          description: Успешно
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ScheduleLesson'}
+        '400': {$ref: '#/components/responses/InvalidRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+        '404': {$ref: '#/components/responses/RecordNotFound'}
+        '409': {$ref: '#/components/responses/RecordConflict'}
+        default: {$ref: '#/components/responses/Failure'}
+components:
+  securitySchemes:
+    sessionCookie:
+      type: apiKey
+      in: cookie
+      name: studapp_session
+  parameters:
+    scheduleInstitution:
+      name: institutionId
+      in: query
+      description: Ожидаемое выбранное заведение. Сервер сверяет его с текущей сессией.
+      schema: {type: integer, format: int64, minimum: 1}
+    institutionId:
+      name: institutionId
+      in: path
+      required: true
+      schema: {type: integer, format: int64, minimum: 1}
+    groupId:
+      name: groupId
+      in: path
+      required: true
+      schema: {type: integer, format: int64, minimum: 1}
+    userId:
+      name: userId
+      in: path
+      required: true
+      schema: {type: integer, format: int64, minimum: 1}
+    Origin:
+      name: Origin
+      in: header
+      required: true
+      description: Публичный адрес веб-приложения с протоколом и портом
+      schema: {type: string}
+  responses:
+    Session:
+      description: Пользователь и его актуальный учебный контекст
+      headers:
+        Cache-Control: {schema: {type: string, example: no-store}}
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/Session'}
+    InvalidRequest:
+      description: Некорректный запрос
+      content: &errorContent
+        application/json:
+          schema: {$ref: '#/components/schemas/Error'}
+    Unauthorized:
+      description: Ошибка входа или отсутствует действующая сессия
+      content: *errorContent
+    Forbidden:
+      description: Доступ к заведению или запрос с этого источника запрещен
+      content: *errorContent
+    RecordNotFound:
+      description: Запись отсутствует в выбранном заведении
+      content: *errorContent
+    RecordConflict:
+      description: Конфликт с существующей записью
+      content: *errorContent
+    Busy:
+      description: Достигнут предел одновременных попыток входа
+      content: *errorContent
+    Unavailable:
+      description: Источник членств временно недоступен
+      content: *errorContent
+    Failure:
+      description: Ошибка обработки запроса
+      content: *errorContent
+  schemas:
+    ScheduleRef:
+      type: object
+      required: [id, name]
+      properties:
+        id: {type: integer, format: int64}
+        name: {type: string}
+    ScheduleLesson:
+      type: object
+      required: [id, discipline, teacher, groups, startsAt, endsAt, cancelled]
+      properties:
+        id: {type: integer, format: int64}
+        discipline: {$ref: '#/components/schemas/ScheduleRef'}
+        teacher: {$ref: '#/components/schemas/ScheduleRef'}
+        groups: {type: array, items: {$ref: '#/components/schemas/ScheduleRef'}}
+        startsAt: {type: string, format: date-time}
+        endsAt: {type: string, format: date-time}
+        cancelled: {type: boolean}
+    LessonDetail:
+      allOf:
+        - {$ref: '#/components/schemas/ScheduleLesson'}
+        - type: object
+          required: [materials, assignments]
+          properties:
+            materials: {type: array, items: {$ref: '#/components/schemas/ScheduleRef'}}
+            assignments: {type: array, items: {$ref: '#/components/schemas/ScheduleRef'}}
+    ScheduleWeek:
+      type: object
+      required: [weekStart, timeZone, lessons]
+      properties:
+        weekStart: {type: string, format: date, example: '2026-12-07'}
+        timeZone: {type: string, example: Europe/Moscow}
+        lessons: {type: array, items: {$ref: '#/components/schemas/ScheduleLesson'}}
+    NewLesson:
+      type: object
+      additionalProperties: false
+      required: [disciplineId, teacherId, groupIds, startsAt, endsAt]
+      properties:
+        disciplineId: {type: integer, format: int64, minimum: 1}
+        teacherId: {type: integer, format: int64, minimum: 1}
+        groupIds: {type: array, uniqueItems: true, minItems: 1, items: {type: integer, format: int64, minimum: 1}}
+        startsAt: {type: string, format: date-time}
+        endsAt: {type: string, format: date-time}
+    LessonChange:
+      oneOf:
+        - type: object
+          additionalProperties: false
+          required: [action, startsAt, endsAt]
+          properties:
+            action: {type: string, enum: [move]}
+            startsAt: {type: string, format: date-time}
+            endsAt: {type: string, format: date-time}
+        - type: object
+          additionalProperties: false
+          required: [action]
+          properties:
+            action: {type: string, enum: [cancel]}
+    Error:
+      type: object
+      required: [error]
+      properties:
+        error: {type: string}
+    Institution:
+      type: object
+      required: [id, name]
+      properties:
+        id: {type: integer, format: int64}
+        name: {type: string}
+    Session:
+      type: object
+      required: [user, institutions, currentInstitution, roles]
+      properties:
+        user:
+          type: object
+          required: [id, email]
+          properties:
+            id: {type: integer, format: int64}
+            email: {type: string, format: email}
+        institutions:
+          type: array
+          items: {$ref: '#/components/schemas/Institution'}
+        currentInstitution:
+          type: object
+          nullable: true
+          required: [id, name]
+          properties:
+            id: {type: integer, format: int64}
+            name: {type: string}
+        roles:
+          type: array
+          items: {type: string}
+    HealthResponse:
+      type: object
+      additionalProperties: false
+      required:
+        - status
+      properties:
+        status:
+          type: string
+          enum:
+            - ok
+            - unavailable
+    GroupName:
+      type: object
+      additionalProperties: false
+      required: [name]
+      properties:
+        name: {type: string, minLength: 1}
+    AdminGroup:
+      type: object
+      required: [id, name]
+      properties:
+        id: {type: integer, format: int64}
+        name: {type: string}
+    AdminDiscipline:
+      type: object
+      required: [id, name]
+      properties:
+        id: {type: integer, format: int64}
+        name: {type: string}
+    MemberEmail:
+      type: object
+      additionalProperties: false
+      required: [email]
+      properties:
+        email: {type: string, format: email}
+    RoleName:
+      type: string
+      enum: [admin, student, teacher, assistant]
+    AdminRole:
+      type: object
+      additionalProperties: false
+      description: admin действует в заведении, student в заведении или группе, teacher и assistant в указанной дисциплине.
+      required: [name]
+      properties:
+        name: {$ref: '#/components/schemas/RoleName'}
+        groupId: {type: integer, format: int64, minimum: 1}
+        disciplineId: {type: integer, format: int64, minimum: 1}
+    AdminMemberPage:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          maxItems: 15
+          items:
+            type: object
+            required: [id, email]
+            properties:
+              id: {type: integer, format: int64}
+              email: {type: string, description: Адрес участника или пустая строка при отсутствии адреса.}
+        nextAfter:
+          type: string
+          description: Курсор для запроса следующей порции. Присутствует, пока есть еще участники.
+    AdminMember:
+      type: object
+      required: [id, email, roles]
+      properties:
+        id: {type: integer, format: int64}
+        email: {type: string, format: email}
+        roles:
+          type: array
+          items: {$ref: '#/components/schemas/AdminRole'}

@@ -22,7 +22,7 @@ coverage.*
 profile.cov
 
 # Сгенерированный код OpenAPI
-/internal/gen/openapi/
+/backend/internal/gen/openapi/
 
 # Каталог зависимостей. Раскомментируйте строку, чтобы исключить его из Git
 # vendor/
@@ -37,3 +37,15 @@ go.work.sum
 # Настройки редакторов и IDE
 .idea/
 .vscode/
+
+/frontend/node_modules/
+/frontend/dist/
+/frontend/playwright-report/
+/frontend/test-results/
+
+# Локальные планы
+/docs/plans/account-registration.md
+/docs/plans/iteration-01-project-setup.md
+/docs/plans/iteration-02-account-sessions.md
+/docs/plans/iteration-03-administration-groups-roles.md
+/docs/plans/iteration-04-schedule.md
