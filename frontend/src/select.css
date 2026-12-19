@@ -1,0 +1,101 @@
+/* Общий стиль выпадающих списков во всех формах StudApp. */
+select {
+  --select-surface: var(--workspace-background, var(--auth-background, #fff));
+  --select-field: var(--workspace-sidebar, var(--auth-field, #f4f5f6));
+  --select-border: var(--workspace-border, var(--auth-border, #d4dde1));
+  --select-text: var(--workspace-text, var(--auth-text, #02212b));
+  --select-navy: var(--workspace-navy, var(--auth-navy, #072c52));
+  --select-accent: var(--workspace-accent, var(--auth-active, #00aefa));
+  --select-blue: var(--workspace-blue, var(--auth-blue, #4bc1ff));
+  --select-selected: color-mix(in srgb, var(--select-blue) 18%, var(--select-surface));
+  color-scheme: light;
+}
+
+/* Нативное поведение и оформление списка сохраняются в браузерах без base-select. */
+@supports (appearance: base-select) and selector(::picker(select)) {
+  select, select::picker(select) {
+    appearance: base-select;
+  }
+
+  select::picker(select) {
+    box-sizing: border-box;
+    min-inline-size: anchor-size(width);
+    max-block-size: min(320px, 60vh);
+    margin-block: 6px;
+    padding: 5px;
+    border: 1px solid var(--select-border);
+    border-radius: 10px;
+    background: var(--select-surface);
+    color: var(--select-text);
+    box-shadow: 0 6px 20px #072c5212;
+    font: inherit;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+
+  select:open {
+    border-color: var(--select-accent);
+  }
+
+  select::picker-icon {
+    content: "";
+    inline-size: 8px;
+    block-size: 8px;
+    border: solid var(--select-navy);
+    border-width: 0 1.6px 1.6px 0;
+    align-self: center;
+    margin-inline-start: auto;
+    margin-block-start: -4px;
+    rotate: 45deg;
+    transition: rotate .16s ease;
+  }
+
+  select:open::picker-icon {
+    rotate: 225deg;
+  }
+
+  select option {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-block-size: 42px;
+    padding: 10px 12px;
+    border-radius: 7px;
+    background: var(--select-surface);
+    color: var(--select-text);
+    font-weight: 400;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  select option:checked {
+    background: var(--select-selected);
+    color: var(--select-navy);
+    font-weight: 600;
+  }
+
+  select option:not(:checked):not(:disabled):hover {
+    background: var(--select-field);
+  }
+
+  select option:not(:disabled):focus-visible {
+    outline: 2px solid var(--select-accent);
+    outline-offset: -2px;
+  }
+
+  select option::checkmark {
+    order: 1;
+    margin-inline-start: auto;
+    content: "✓";
+    color: var(--select-navy);
+    font-weight: 600;
+  }
+
+  select option:disabled {
+    opacity: .55;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    select::picker-icon { transition: none; }
+  }
+}

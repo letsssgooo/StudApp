@@ -1,29 +1,45 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import Administration from './administration/Administration'
+import ApplicationsQueue from './administration/ApplicationsQueue'
+import { adminApi } from './administration/api'
 import * as account from './account'
-import Register from './Register'
-import { Cabinet, Login, Notice, Picker } from './Screens'
+import Landing from './landing/Landing'
+import Register, { CompleteRegistrationName } from './Register'
+import InstitutionStep from './registration/InstitutionStep'
+import { readApplications, type Application } from './registration/api'
+import { Login, Notice, Picker } from './Screens'
+import Cabinet from './Cabinet'
 import Schedule from './schedule/Schedule'
 import { readScheduleRoute } from './schedule/paths'
+import Sidebar, { type CabinetPath } from './Sidebar'
+import Wordmark from './Wordmark'
+import './auth.css'
+import './cabinet.css'
 
-type Screen = 'loading' | 'login' | 'register' | 'choose' | 'cabinet' | 'unavailable'
+type Screen = 'loading' | 'login' | 'register' | 'completeName' | 'onboarding' | 'pending' | 'choose' | 'cabinet' | 'unavailable'
 
 function adminAllowed(session: account.Session) {
   return session.roles.includes('Администратор') || session.roles.includes('Преподаватель')
 }
 
-function Brand() {
-  return <aside className="brand" aria-label="StudApp">
-    <div className="wordmark"><span className="book-mark" aria-hidden="true"><i /><i /></span>StudApp</div>
-    <div className="book-art" aria-hidden="true"><div className="pages left" /><div className="pages right" /></div>
-  </aside>
+function reviewAllowed(session: account.Session) {
+  return session.roles.includes('Администратор') ||
+    (session.roles.includes('Преподаватель') && !!session.canReviewApplications)
 }
 
 export default function App() {
+  return location.pathname === '/' ? <Landing /> : <AccountApp />
+}
+
+function AccountApp() {
   const [adminRoute, setAdminRoute] = useState(location.pathname === '/administration')
+  const [applicationsRoute, setApplicationsRoute] = useState(location.pathname === '/applications')
+  const [pendingCount, setPendingCount] = useState(0)
   const [scheduleRoute, setScheduleRoute] = useState(() => readScheduleRoute().active)
   const [screen, setScreen] = useState<Screen>('loading')
   const [session, setSession] = useState<account.Session | null>(null)
+  const [applications, setApplications] = useState<Application[]>([])
+  const pendingApplication = applications.find(item => item.status === "pending")
   const [message, setMessage] = useState('')
   const [registeredEmail, setRegisteredEmail] = useState('')
   const [busy, setBusy] = useState(false)
@@ -33,10 +49,13 @@ export default function App() {
   const selectedInstitution = useRef<number | null>(null)
   const pendingSchedule = useRef<string | null>(null)
 
-  const display = useCallback((data: account.Session) => {
+  const display = useCallback((data: account.Session, items: Application[] = []) => {
     const institutionId = data.currentInstitution?.id ?? null
     if (!institutionId || (selectedInstitution.current !== null && selectedInstitution.current !== institutionId)) {
       setScheduleRoute(false)
+      setAdminRoute(false)
+      setApplicationsRoute(false)
+      setPendingCount(0)
     }
     selectedInstitution.current = institutionId
     if (institutionId && !picking.current && pendingSchedule.current) {
@@ -45,7 +64,20 @@ export default function App() {
       setScheduleRoute(true)
     }
     if (!data.currentInstitution || !adminAllowed(data)) setAdminRoute(false)
+    if (!data.currentInstitution || !reviewAllowed(data)) {
+      setApplicationsRoute(false)
+      setPendingCount(0)
+    }
     setSession(data)
+    setApplications(items)
+    const application = items.find(item => item.status === "pending")
+    if (data.institutions.length === 0) {
+      pendingSchedule.current = null
+      const registration = location.pathname === '/register' || location.pathname.startsWith('/register/')
+      setScreen(application ? 'pending' : !data.user.firstName || !data.user.lastName ? 'completeName'
+        : registration ? 'onboarding' : 'cabinet')
+      return
+    }
     setScreen(data.currentInstitution && !picking.current ? 'cabinet' : 'choose')
   }, [])
 
@@ -53,8 +85,11 @@ export default function App() {
     picking.current = false
     selectedInstitution.current = null
     setAdminRoute(false)
+    setApplicationsRoute(false)
+    setPendingCount(0)
     setScheduleRoute(false)
     setSession(null)
+    setApplications([])
     setMessage(reason)
     setScreen('login')
   }, [])
@@ -72,7 +107,9 @@ export default function App() {
         data = await account.readSession()
       }
     }
-    if (id === serial.current) display(data)
+    if (id !== serial.current) return
+    const items = data.user.firstName && data.user.lastName ? await readApplications() : []
+    if (id === serial.current) display(data, items)
   }, [display])
 
   const handleReadFailure = useCallback((error: unknown) => {
@@ -82,6 +119,7 @@ export default function App() {
       else showLogin()
     } else {
       setSession(null)
+      setApplications([])
       setScreen('unavailable')
       setMessage('Не удалось загрузить кабинет. Проверьте подключение и попробуйте еще раз.')
     }
@@ -120,14 +158,16 @@ export default function App() {
   useEffect(() => {
     if (screen === 'loading' || screen === 'unavailable') return
     if (screen === 'cabinet' && scheduleRoute) return
-    const url = screen === 'login' ? '/' : screen === 'register' ? '/register'
-      : screen === 'cabinet' && adminRoute ? '/administration' : '/cabinet'
+    const url = screen === 'login' ? '/login' : screen === 'register' ? '/register' : screen === 'completeName' ? '/register/name' : screen === 'onboarding' ? '/register/institution'
+      : screen === 'cabinet' && adminRoute ? '/administration'
+      : screen === 'cabinet' && applicationsRoute ? '/applications' : '/cabinet'
     if (window.location.pathname !== url) window.history.replaceState(null, '', url)
-  }, [screen, adminRoute, scheduleRoute])
+  }, [screen, adminRoute, scheduleRoute, applicationsRoute])
 
   useEffect(() => {
     const pop = () => {
       setAdminRoute(location.pathname === '/administration')
+      setApplicationsRoute(location.pathname === '/applications')
       setScheduleRoute(readScheduleRoute().active)
       void refresh()
     }
@@ -135,18 +175,27 @@ export default function App() {
     return () => window.removeEventListener('popstate', pop)
   }, [refresh])
 
-  function openAdministration(open: boolean) {
-    window.history.pushState(null, '', open ? '/administration' : '/cabinet')
-    setAdminRoute(open)
-  }
+  useEffect(() => {
+    if (!session?.currentInstitution || !reviewAllowed(session) || applicationsRoute) return
+    const controller = new AbortController()
+    adminApi(session.currentInstitution.id, controller.signal).applications(new URLSearchParams({ status: 'pending' }))
+      .then(page => { if (!controller.signal.aborted) setPendingCount(page.pendingCount) })
+      .catch(() => {})
+    return () => controller.abort()
+  }, [session, applicationsRoute])
 
-  function openSchedule(open: boolean) {
-    window.history.pushState(null, '', open ? '/schedule' : '/cabinet')
-    setScheduleRoute(open)
+  function navigateCabinet(path: CabinetPath) {
+    window.history.pushState(null, '', path)
+    setAdminRoute(path === '/administration')
+    setApplicationsRoute(path === '/applications')
+    setScheduleRoute(path === '/schedule')
+    if (path === "/cabinet") void refresh()
   }
 
   const onAccessChange = useCallback((status: 401 | 403) => {
     setAdminRoute(false)
+    setApplicationsRoute(false)
+    setPendingCount(0)
     setScheduleRoute(false)
     if (status === 401) {
       serial.current++
@@ -158,7 +207,9 @@ export default function App() {
     void refresh('Доступ изменился. Проверьте выбранное заведение и свои роли.')
   }, [refresh, showLogin])
 
-  async function act(operation: 'login' | 'register' | 'choose' | 'logout', perform: (id: number) => Promise<void>) {
+  const onOnboardingUnauthorized = useCallback(() => onAccessChange(401), [onAccessChange])
+
+  async function act(operation: 'login' | 'register' | 'name' | 'choose' | 'logout', perform: (id: number) => Promise<void>) {
     if (writing.current) return
     writing.current = true
     const id = ++serial.current
@@ -184,6 +235,8 @@ export default function App() {
         setMessage('Этот email уже зарегистрирован. Войдите в учетную запись.')
       } else if (operation === 'register' && error instanceof account.ApiError && error.status === 400) {
         setMessage(error.detail || 'Проверьте email и пароль.')
+      } else if (operation === 'name' && error instanceof account.ApiError && (error.status === 400 || error.status === 409)) {
+        setMessage(error.detail || 'Проверьте ФИО.')
       } else {
         setMessage('Не удалось выполнить запрос. Проверьте подключение и попробуйте еще раз.')
       }
@@ -208,12 +261,26 @@ export default function App() {
     })
   }
 
-  function signUp(email: string, password: string) {
+  function signUp(email: string, password: string, name: account.Name) {
     void act('register', async id => {
-      await account.register(email, password)
+      await account.register(email, password, name)
       if (id !== serial.current) return
       setRegisteredEmail(email.toLowerCase())
-      showLogin()
+      try {
+        await account.login(email, password)
+        if (id !== serial.current) return
+        await restore(id, true)
+        if (id === serial.current) setRegisteredEmail('')
+      } catch {
+        if (id === serial.current) showLogin('Войдите, чтобы продолжить регистрацию.')
+      }
+    })
+  }
+
+  function completeName(name: account.Name) {
+    void act('name', async id => {
+      await account.completeName(name)
+      if (id === serial.current) await restore(id, true)
     })
   }
 
@@ -236,47 +303,61 @@ export default function App() {
     })
   }
 
-  if (screen === 'cabinet' && adminRoute && session?.currentInstitution && adminAllowed(session)) {
-    return <Administration key={session.user.id + '/' + session.currentInstitution.id + '/' + session.roles.join(',')}
-      institution={session.currentInstitution} email={session.user.email} admin={session.roles.includes('Администратор')}
-      onBack={() => openAdministration(false)} onAccessChange={onAccessChange} />
-  }
+  const content = <div className="panel-content">
+    {screen === 'loading' && <p role="status">Загружаем кабинет…</p>}
+    {screen === 'login' && <Login busy={busy} message={message} registeredEmail={registeredEmail} onLogin={signIn} />}
+    {screen === 'register' && <Register busy={busy} message={message} onRegister={signUp} />}
+    {screen === 'completeName' && <CompleteRegistrationName busy={busy} message={message} onComplete={completeName} onLogout={signOut} />}
+    {screen === 'onboarding' && session && <InstitutionStep key={session.user.id} busy={busy} message={message}
+      onUnauthorized={onOnboardingUnauthorized} onLogout={signOut} onSubmitted={refresh} />}
+    {screen === 'unavailable' && <>
+      <h1>Кабинет недоступен</h1><Notice message={message} />
+      <button className="primary" onClick={() => void refresh()}>Повторить</button>
+      <button className="logout" disabled={busy} onClick={signOut}>Выйти</button>
+    </>}
+    {session && screen !== 'onboarding' && screen !== 'completeName' && <>
+      {screen === 'choose' && <Picker session={session} busy={busy} select={select} />}
+      {(screen === 'cabinet' || screen === 'pending') && <Cabinet key={session.user.id}
+        session={session} applications={applications} onChanged={refresh} onUnauthorized={onOnboardingUnauthorized} />}
+      <Notice message={message} />
+      {screen === 'choose' && <button className="logout" onClick={signOut} disabled={busy}>Выйти</button>}
+    </>}
+  </div>
 
-  if (screen === 'cabinet' && scheduleRoute && session?.currentInstitution) {
-    return <Schedule key={session.user.id + '/' + session.currentInstitution.id + '/' + session.roles.join(',')}
-      institution={session.currentInstitution} admin={session.roles.includes('Администратор')}
-      onBack={() => openSchedule(false)} onAccessChange={onAccessChange} />
-  }
+  if (session && (screen === 'pending' || screen === 'cabinet')) {
+    const admin = session.roles.includes('Администратор')
+    const institution = session.currentInstitution
+    const current = institution && screen === 'cabinet'
+      ? adminRoute && adminAllowed(session) ? '/administration'
+        : applicationsRoute && reviewAllowed(session) ? '/applications' : scheduleRoute ? '/schedule' : '/cabinet'
+      : '/cabinet'
+    const key = session.user.id + '/' + institution?.id + '/' + session.roles.join(',')
 
-  return <main className="layout">
-    <Brand />
-    <section className="panel" aria-label="Личный кабинет StudApp">
-      <div className="panel-content">
-        {screen === 'loading' && <p role="status">Загружаем кабинет…</p>}
-        {screen === 'login' && <Login busy={busy} message={message} registeredEmail={registeredEmail} onLogin={signIn} />}
-        {screen === 'register' && <Register busy={busy} message={message} onRegister={signUp} />}
-        {screen === 'unavailable' && <>
-          <h1>Кабинет недоступен</h1><Notice message={message} />
-          <button className="primary" onClick={() => void refresh()}>Повторить</button>
-          <button className="logout" disabled={busy} onClick={signOut}>Выйти</button>
-        </>}
-        {session && <>
-          {screen === 'choose' && <Picker session={session} busy={busy} select={select} />}
-          {screen === 'cabinet' && <Cabinet session={session} switchInstitution={() => {
-            picking.current = true
-            setMessage('')
-            setScreen('choose')
-          }} />}
-          {screen === 'cabinet' && <button className="primary" onClick={() => openSchedule(true)}>
-            Расписание<i className="arrow" aria-hidden="true" />
-          </button>}
-          {screen === 'cabinet' && adminAllowed(session) && <button className="primary" onClick={() => openAdministration(true)}>
-            {session.roles.includes('Администратор') ? 'Группы и роли' : 'Ассистенты дисциплин'}<i className="arrow" aria-hidden="true" />
-          </button>}
-          <Notice message={message} />
-          <button className="logout" onClick={signOut} disabled={busy}>Выйти</button>
-        </>}
+    return <div className="workspace-layout">
+      <Sidebar session={session} current={current} navigate={navigateCabinet} onLogout={signOut} busy={busy} pendingInstitutionName={pendingApplication?.institution.name}
+        administrationTitle={institution && adminAllowed(session) ? (admin ? 'Группы и роли' : 'Ассистенты дисциплин') : undefined}
+        canReviewApplications={!!institution && reviewAllowed(session)} pendingCount={pendingCount} />
+      <div className="workspace-content">
+        {current !== '/cabinet' && <Notice message={message} />}
+        {current === '/administration' && institution ? <Administration key={key} institution={institution}
+          email={session.user.email} admin={admin} onAccessChange={onAccessChange} />
+          : current === '/applications' && institution ? <main className="adm-layout adm-main" key={key}>
+            <section className="adm-content">
+              <header className="adm-bar"><h1>Заявки</h1></header>
+              <ApplicationsQueue institution={institution} admin={admin} userId={session.user.id}
+                onAccessChange={onAccessChange} onCount={setPendingCount} />
+            </section>
+          </main>
+          : current === '/schedule' && institution ? <Schedule key={key} institution={institution} admin={admin} teacherId={session.roles.includes("Преподаватель") ? session.user.id : undefined} onAccessChange={onAccessChange} />
+          : <main className="workspace-cabinet">{content}</main>}
       </div>
-    </section>
-  </main>
+    </div>
+  }
+
+  return <div className="auth-page">
+    <header className="auth-header">
+      <a className="auth-home-link" href="/" aria-label="StudApp — главная"><Wordmark /></a>
+    </header>
+    <main className="auth-main">{content}</main>
+  </div>
 }

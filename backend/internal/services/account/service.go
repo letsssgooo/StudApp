@@ -111,6 +111,8 @@ func (s *Service) Session(ctx context.Context, token string, requested *int64) (
 		selected := saved
 		if requested != nil {
 			selected = requested
+		} else if len(memberships) == 1 {
+			selected = &memberships[0].Institution.ID
 		}
 		result = buildSession(user, memberships, selected)
 		if result.CurrentInstitution == nil {
@@ -128,12 +130,15 @@ func (s *Service) Session(ctx context.Context, token string, requested *int64) (
 }
 
 func buildSession(user model.User, memberships []model.Membership, selected *int64) model.Session {
-	session := model.Session{User: user, Institutions: []model.Institution{}, Roles: []string{}}
+	session := model.Session{User: user, Institutions: []model.Institution{}, Roles: []string{}, Groups: []string{}, StudyGroups: []model.Institution{}}
 	for _, m := range memberships {
 		session.Institutions = append(session.Institutions, m.Institution)
 		if selected != nil && *selected == m.Institution.ID {
 			session.CurrentInstitution = &m.Institution
 			session.Roles = append(session.Roles, m.Roles...)
+			session.Groups = append(session.Groups, m.Groups...)
+			session.StudyGroups = append(session.StudyGroups, m.StudyGroups...)
+			session.CanReviewApplications = m.CanReviewApplications
 		}
 	}
 	return session

@@ -16,17 +16,14 @@ button, input { font: inherit; }
 button { cursor: pointer; }
 button:disabled { opacity: .66; cursor: wait; }
 :focus-visible { outline: 3px solid var(--ink); outline-offset: 4px; }
-.layout { min-height: 100svh; display: grid; grid-template-columns: minmax(260px, .83fr) minmax(350px, 1fr); }
-.brand { position: relative; overflow: hidden; background: var(--field); display: flex; align-items: flex-start; padding: clamp(28px, 4.4vw, 76px); isolation: isolate; }
-.wordmark { display: flex; align-items: center; gap: 12px; font-size: 23px; font-weight: 760; letter-spacing: -.06em; }
-.book-mark { position: relative; display: flex; width: 28px; height: 24px; align-items: center; }
-.book-mark i { display: block; width: 50%; height: 18px; background: var(--ink); transform: skewY(18deg); }
-.book-mark i + i { transform: skewY(-18deg); }
-.book-art { position: absolute; inset: 23% -27% -10% -27%; display: flex; align-items: stretch; transform: rotate(-12deg); z-index: -1; }
-.pages { width: 50%; border-top: 2px solid var(--line); }
-.left { transform: skewY(24deg); transform-origin: right top; background: repeating-linear-gradient(0deg, var(--selected) 0 2px, transparent 2px 17px), linear-gradient(90deg, var(--paper), var(--card) 70%, var(--line)); }
-.right { transform: skewY(-24deg); transform-origin: left top; background: repeating-linear-gradient(0deg, var(--line) 0 2px, transparent 2px 17px), linear-gradient(90deg, var(--selected), var(--field) 45%, var(--card)); }
-.panel { display: grid; align-content: center; padding: 64px clamp(32px, 6vw, 100px); min-width: 0; }
+.studapp-wordmark { display: inline-flex; align-items: center; color: #02212b; font-size: 25px; font-weight: 760; letter-spacing: -.065em; line-height: 1; }
+.studapp-wordmark-accent { color: #072c52; }
+.studapp-logo { display: flex; align-items: center; width: 28px; height: 28px; margin-right: 10px; }
+.studapp-logo i { width: 50%; height: 19px; background: #072c52; transform: skewY(17deg); border-radius: 2px 0 0 2px; }
+.studapp-logo i + i { background: #00c1ff; transform: skewY(-17deg); border-radius: 0 2px 2px 0; }
+@media (max-width: 650px) {
+  .studapp-wordmark { font-size: 23px; }
+}
 .panel-content { margin-inline: auto; width: 100%; max-width: 420px; overflow-wrap: anywhere; }
 h1 { font-family: Georgia, "Times New Roman", serif; font-size: clamp(38px, 4.2vw, 62px); line-height: 1.06; letter-spacing: -.048em; font-weight: 500; margin: 0 0 20px; }
 .intro { margin: 0 0 32px; color: #48585b; }
@@ -53,10 +50,6 @@ dd { margin: 5px 0 0; padding-bottom: 16px; border-bottom: 1px solid var(--line)
 .account-link { display: inline-block; margin-top: 20px; color: var(--ink); text-underline-offset: 4px; }
 .field-hint { display: block; font-size: .82rem; color: #48585b; font-weight: normal; }
 @media (max-width: 680px) {
-  .layout { grid-template-columns: 1fr; grid-template-rows: 102px 1fr; }
-  .brand { padding: 28px 22px; align-items: center; }
-  .book-art { inset: -4% -8% -160% 52%; }
-  .panel { align-content: start; padding: 40px 22px; }
   h1 { font-size: 42px; }
   .intro { margin-bottom: 24px; }
 }

@@ -11,7 +11,7 @@ FROM (VALUES
 JOIN institutions i ON i.name = d.institution;
 
 INSERT INTO study_groups (institution_id, name)
-SELECT id, 'А-101' FROM institutions WHERE name = 'Заведение А';
+SELECT id, 'ПМИ249' FROM institutions WHERE name = 'Заведение А';
 
 INSERT INTO institution_members (institution_id, user_id)
 SELECT i.id, u.id
@@ -20,7 +20,7 @@ FROM (VALUES
     ('Заведение Б', 'admin-b@example.test'),
     ('Заведение А', 'teacher@example.test'),
     ('Заведение А', 'student@example.test'),
-    ('Заведение Б', 'student@example.test'),
+    ('Заведение Б', 'teacher-b@example.test'),
     ('Заведение А', 'single@example.test')
 ) AS m(institution, email)
 JOIN institutions i ON i.name = m.institution
@@ -28,7 +28,7 @@ JOIN users u ON u.email = m.email;
 
 INSERT INTO group_members (institution_id, group_id, user_id)
 SELECT i.id, g.id, u.id FROM institutions i
-JOIN study_groups g ON g.institution_id = i.id AND g.name = 'А-101'
+JOIN study_groups g ON g.institution_id = i.id AND g.name = 'ПМИ249'
 JOIN users u ON u.email = 'student@example.test'
 WHERE i.name = 'Заведение А';
 
@@ -38,8 +38,8 @@ FROM (VALUES
     ('Заведение А', 'admin@example.test', 'admin', NULL, NULL),
     ('Заведение Б', 'admin-b@example.test', 'admin', NULL, NULL),
     ('Заведение А', 'teacher@example.test', 'teacher', NULL, 'Математика'),
-    ('Заведение А', 'student@example.test', 'student', 'А-101', NULL),
-    ('Заведение Б', 'student@example.test', 'teacher', NULL, 'Информатика'),
+    ('Заведение А', 'student@example.test', 'student', 'ПМИ249', NULL),
+    ('Заведение Б', 'teacher-b@example.test', 'teacher', NULL, 'Информатика'),
     ('Заведение А', 'single@example.test', 'student', NULL, NULL)
 ) AS a(institution, email, role, study_group, discipline)
 JOIN institutions i ON i.name = a.institution

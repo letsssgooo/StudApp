@@ -14,7 +14,9 @@ import (
 )
 
 type accounts interface {
-	Register(context.Context, string, string) error
+	Register(context.Context, string, string, model.Name) error
+	CompleteName(context.Context, string, model.Name) error
+	UpdateName(context.Context, string, model.Name) error
 	Login(context.Context, string, string, string) (string, error)
 	Logout(context.Context, string) error
 	Session(context.Context, string, *int64) (model.Session, error)
@@ -35,11 +37,47 @@ func (h *Handler) Routes() http.Handler {
 	r := chi.NewRouter()
 	r.Use(func(next http.Handler) http.Handler { return httpapi.SameOrigin(h.origin, next) })
 	r.Post("/register", h.register)
+	r.Put("/registration/name", h.completeName)
+	r.Put("/profile", h.updateName)
 	r.Post("/login", h.login)
 	r.Get("/session", h.session)
 	r.Put("/session/institution", h.selectInstitution)
 	r.Post("/logout", h.logout)
 	return r
+}
+
+func (h *Handler) updateName(w http.ResponseWriter, r *http.Request) {
+	var name model.Name
+	if !httpapi.ReadJSON(w, r, &name) {
+		return
+	}
+	err := h.accounts.UpdateName(r.Context(), httpapi.Token(r), name)
+	switch {
+	case err == nil:
+		w.WriteHeader(http.StatusNoContent)
+	case errors.Is(err, service.ErrInvalidName):
+		httpapi.WriteError(w, http.StatusBadRequest, "Укажите корректные имя и фамилию.")
+	default:
+		serviceError(w, err)
+	}
+}
+
+func (h *Handler) completeName(w http.ResponseWriter, r *http.Request) {
+	var name model.Name
+	if !httpapi.ReadJSON(w, r, &name) {
+		return
+	}
+	err := h.accounts.CompleteName(r.Context(), httpapi.Token(r), name)
+	switch {
+	case err == nil:
+		w.WriteHeader(http.StatusNoContent)
+	case errors.Is(err, service.ErrInvalidName):
+		httpapi.WriteError(w, http.StatusBadRequest, "Укажите корректные имя и фамилию.")
+	case errors.Is(err, service.ErrNameAlreadySet):
+		httpapi.WriteError(w, http.StatusConflict, "ФИО уже сохранено. Обновите страницу.")
+	default:
+		serviceError(w, err)
+	}
 }
 
 func (h *Handler) cookie(value string, maxAge int) *http.Cookie {
@@ -67,11 +105,27 @@ type credentials struct {
 }
 
 func (h *Handler) register(w http.ResponseWriter, r *http.Request) {
-	var input credentials
+	var input struct {
+		credentials
+		FirstName  *string `json:"firstName"`
+		LastName   *string `json:"lastName"`
+		MiddleName *string `json:"middleName"`
+	}
 	if !httpapi.ReadJSON(w, r, &input) {
 		return
 	}
-	err := h.accounts.Register(r.Context(), input.Email, input.Password)
+	var name model.Name
+	if input.FirstName != nil || input.LastName != nil || input.MiddleName != nil {
+		if input.FirstName == nil || input.LastName == nil || strings.TrimSpace(*input.FirstName) == "" || strings.TrimSpace(*input.LastName) == "" {
+			httpapi.WriteError(w, http.StatusBadRequest, "Укажите имя и фамилию.")
+			return
+		}
+		name.FirstName, name.LastName = *input.FirstName, *input.LastName
+		if input.MiddleName != nil {
+			name.MiddleName = *input.MiddleName
+		}
+	}
+	err := h.accounts.Register(r.Context(), input.Email, input.Password, name)
 	switch {
 	case err == nil:
 		w.WriteHeader(http.StatusCreated)
@@ -79,6 +133,8 @@ func (h *Handler) register(w http.ResponseWriter, r *http.Request) {
 		httpapi.WriteError(w, http.StatusBadRequest, "Проверьте формат email.")
 	case errors.Is(err, service.ErrInvalidPassword):
 		httpapi.WriteError(w, http.StatusBadRequest, "Пароль должен содержать от 8 до 128 символов и не может состоять только из пробелов.")
+	case errors.Is(err, service.ErrInvalidName):
+		httpapi.WriteError(w, http.StatusBadRequest, "Укажите корректные имя и фамилию (до 100 символов в каждом поле).")
 	case errors.Is(err, service.ErrEmailTaken):
 		httpapi.WriteError(w, http.StatusConflict, "Этот email уже зарегистрирован. Войдите в учетную запись.")
 	default:

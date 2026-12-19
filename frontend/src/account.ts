@@ -3,11 +3,20 @@ export interface Institution {
   name: string
 }
 
+export interface Name {
+  firstName: string
+  lastName: string
+  middleName?: string
+}
+
 export interface Session {
-  user: { id: number; email: string }
+  user: { id: number; email: string; nameVersion?: number } & Partial<Name>
   institutions: Institution[]
   currentInstitution: Institution | null
   roles: string[]
+  groups: string[]
+  studyGroups?: Institution[]
+  canReviewApplications?: boolean
 }
 
 export class ApiError extends Error {
@@ -39,8 +48,12 @@ export async function login(email: string, password: string) {
   await request('login', 'POST', { email, password })
 }
 
-export async function register(email: string, password: string) {
-  await request('register', 'POST', { email, password })
+export async function register(email: string, password: string, name: Name) {
+  await request('register', 'POST', { email, password, ...name })
+}
+
+export async function completeName(name: Name) {
+  await request('registration/name', 'PUT', name)
 }
 
 export async function chooseInstitution(institutionId: number): Promise<Session> {
@@ -49,4 +62,8 @@ export async function chooseInstitution(institutionId: number): Promise<Session>
 
 export async function logout() {
   await request('logout', 'POST')
+}
+
+export async function updateName(name: Name) {
+  await request("profile", "PUT", name)
 }

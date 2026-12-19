@@ -28,8 +28,15 @@ func (h *Handler) Routes() http.Handler {
 	r.Use(func(next http.Handler) http.Handler { return httpapi.SameOrigin(h.origin, next) })
 	r.Get("/lessons", h.authorize(h.week))
 	r.Post("/lessons", h.authorize(h.create))
+	r.Put("/slots", h.authorize(h.slots))
 	r.Get("/lessons/{id}", h.authorize(h.detail))
 	r.Patch("/lessons/{id}", h.authorize(h.change))
+	r.Post("/lessons/{id}/materials", h.authorize(h.saveMaterial))
+	r.Put("/lessons/{id}/materials/{resourceID}", h.authorize(h.saveMaterial))
+	r.Delete("/lessons/{id}/materials/{resourceID}", h.authorize(h.deleteMaterial))
+	r.Post("/lessons/{id}/assignments", h.authorize(h.saveAssignment))
+	r.Put("/lessons/{id}/assignments/{resourceID}", h.authorize(h.saveAssignment))
+	r.Delete("/lessons/{id}/assignments/{resourceID}", h.authorize(h.deleteAssignment))
 	return r
 }
 
@@ -91,6 +98,15 @@ func (h *Handler) create(w http.ResponseWriter, r *http.Request, a m.Actor) {
 	respond(w, http.StatusCreated, lesson, err)
 }
 
+func (h *Handler) slots(w http.ResponseWriter, r *http.Request, a m.Actor) {
+	var in m.SlotSettings
+	if !httpapi.ReadJSON(w, r, &in) {
+		return
+	}
+	slots, err := h.lessons.SaveSlots(r.Context(), a, in.Slots)
+	respond(w, http.StatusOK, slots, err)
+}
+
 func (h *Handler) change(w http.ResponseWriter, r *http.Request, a m.Actor) {
 	id, ok := lessonID(w, r)
 	if !ok {
@@ -102,6 +118,85 @@ func (h *Handler) change(w http.ResponseWriter, r *http.Request, a m.Actor) {
 	}
 	lesson, err := h.lessons.Change(r.Context(), a, id, in)
 	respond(w, http.StatusOK, lesson, err)
+}
+
+func resourceID(w http.ResponseWriter, r *http.Request) (int64, bool) {
+	id, err := strconv.ParseInt(chi.URLParam(r, "resourceID"), 10, 64)
+	if err != nil || id <= 0 {
+		respond(w, 0, nil, repo.ErrInvalid)
+		return 0, false
+	}
+	return id, true
+}
+
+func (h *Handler) saveMaterial(w http.ResponseWriter, r *http.Request, a m.Actor) {
+	lesson, ok := lessonID(w, r)
+	if !ok {
+		return
+	}
+	id := int64(0)
+	status := http.StatusCreated
+	if r.Method == http.MethodPut {
+		var valid bool
+		id, valid = resourceID(w, r)
+		if !valid {
+			return
+		}
+		status = http.StatusOK
+	}
+	var input m.ResourceInput
+	if !httpapi.ReadJSON(w, r, &input) {
+		return
+	}
+	item, err := h.lessons.SaveMaterial(r.Context(), a, lesson, id, input)
+	respond(w, status, item, err)
+}
+
+func (h *Handler) saveAssignment(w http.ResponseWriter, r *http.Request, a m.Actor) {
+	lesson, ok := lessonID(w, r)
+	if !ok {
+		return
+	}
+	id := int64(0)
+	status := http.StatusCreated
+	if r.Method == http.MethodPut {
+		var valid bool
+		id, valid = resourceID(w, r)
+		if !valid {
+			return
+		}
+		status = http.StatusOK
+	}
+	var input m.ResourceInput
+	if !httpapi.ReadJSON(w, r, &input) {
+		return
+	}
+	item, err := h.lessons.SaveAssignment(r.Context(), a, lesson, id, input)
+	respond(w, status, item, err)
+}
+
+func (h *Handler) deleteMaterial(w http.ResponseWriter, r *http.Request, a m.Actor) {
+	h.deleteResource(w, r, a, "materials")
+}
+
+func (h *Handler) deleteAssignment(w http.ResponseWriter, r *http.Request, a m.Actor) {
+	h.deleteResource(w, r, a, "assignments")
+}
+
+func (h *Handler) deleteResource(w http.ResponseWriter, r *http.Request, a m.Actor, kind string) {
+	lesson, ok := lessonID(w, r)
+	if !ok {
+		return
+	}
+	id, ok := resourceID(w, r)
+	if !ok {
+		return
+	}
+	if err := h.lessons.DeleteResource(r.Context(), a, lesson, id, kind); err != nil {
+		respond(w, 0, nil, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
 }
 
 func respond(w http.ResponseWriter, status int, value any, err error) {

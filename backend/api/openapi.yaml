@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: StudApp API
-  version: 0.0.0
+  version: 1.0.0
 paths:
   /health:
     get:
@@ -34,8 +34,8 @@ paths:
   /api/account/register:
     post:
       operationId: register
-      summary: Создать учетную запись по email и паролю
-      description: Для входа после регистрации используется отдельный запрос login.
+      summary: Создать учетную запись по email, паролю и ФИО
+      description: В новой форме обязательны имя и фамилия; запросы старых клиентов без ФИО поддерживаются. Для входа после регистрации используется отдельный запрос login.
       parameters:
         - $ref: '#/components/parameters/Origin'
       requestBody:
@@ -49,6 +49,9 @@ paths:
               properties:
                 email: {type: string, format: email, maxLength: 254}
                 password: {type: string, format: password, minLength: 8, maxLength: 128, writeOnly: true}
+                firstName: {type: string, minLength: 1, maxLength: 100}
+                lastName: {type: string, minLength: 1, maxLength: 100}
+                middleName: {type: string, maxLength: 100}
       responses:
         '201':
           description: Учетная запись создана
@@ -56,6 +59,60 @@ paths:
         '403': {$ref: '#/components/responses/Forbidden'}
         '409': {$ref: '#/components/responses/RecordConflict'}
         '429': {$ref: '#/components/responses/Busy'}
+        default: {$ref: '#/components/responses/Failure'}
+  /api/account/registration/name:
+    put:
+      operationId: completeRegistrationName
+      summary: Заполнить ФИО ранее зарегистрированного пользователя
+      description: Позволяет завершить регистрацию учетной записи с пустыми личными данными.
+      security: [{sessionCookie: []}]
+      parameters:
+        - $ref: '#/components/parameters/Origin'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [firstName, lastName]
+              properties:
+                firstName: {type: string, minLength: 1, maxLength: 100}
+                lastName: {type: string, minLength: 1, maxLength: 100}
+                middleName: {type: string, maxLength: 100}
+      responses:
+        '204': {description: ФИО сохранено}
+        '400': {$ref: '#/components/responses/InvalidRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '409': {$ref: '#/components/responses/RecordConflict'}
+        default: {$ref: '#/components/responses/Failure'}
+  /api/account/profile:
+    put:
+      operationId: updateProfileName
+      summary: Изменить ФИО текущего пользователя
+      description: Email учетной записи остается постоянным.
+      security: [{sessionCookie: []}]
+      parameters:
+        - $ref: '#/components/parameters/Origin'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [firstName, lastName]
+              properties:
+                firstName: {type: string, minLength: 1, maxLength: 100}
+                lastName: {type: string, minLength: 1, maxLength: 100}
+                middleName: {type: string, maxLength: 100}
+      responses:
+        '204': {description: ФИО сохранено}
+        '400': {$ref: '#/components/responses/InvalidRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '409': {$ref: '#/components/responses/RecordConflict'}
         default: {$ref: '#/components/responses/Failure'}
   /api/account/login:
     post:
@@ -125,6 +182,293 @@ paths:
       responses:
         '204': {description: Сессия завершена или уже отсутствует}
         '403': {$ref: '#/components/responses/Forbidden'}
+        default: {$ref: '#/components/responses/Failure'}
+  /api/administration/catalog/institutions:
+    get:
+      operationId: catalogInstitutions
+      summary: Найти заведения для подключения
+      security: [{sessionCookie: []}]
+      parameters:
+        - $ref: '#/components/parameters/CatalogQuery'
+      responses:
+        '200': {$ref: '#/components/responses/CatalogEntries'}
+        '400': {$ref: '#/components/responses/InvalidRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        default: {$ref: '#/components/responses/Failure'}
+  /api/administration/catalog/institutions/{institutionId}/groups:
+    get:
+      operationId: catalogGroups
+      summary: Найти группы заведения для подачи заявки
+      security: [{sessionCookie: []}]
+      parameters:
+        - $ref: '#/components/parameters/institutionId'
+        - $ref: '#/components/parameters/CatalogQuery'
+      responses:
+        '200': {$ref: '#/components/responses/CatalogEntries'}
+        '400': {$ref: '#/components/responses/InvalidRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        default: {$ref: '#/components/responses/Failure'}
+  /api/administration/catalog/institutions/{institutionId}/disciplines:
+    get:
+      operationId: catalogDisciplines
+      summary: Найти дисциплины заведения для подачи заявки
+      security: [{sessionCookie: []}]
+      parameters:
+        - $ref: '#/components/parameters/institutionId'
+        - $ref: '#/components/parameters/CatalogQuery'
+      responses:
+        '200': {$ref: '#/components/responses/CatalogEntries'}
+        '400': {$ref: '#/components/responses/InvalidRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        default: {$ref: '#/components/responses/Failure'}
+  /api/administration/applications:
+    get:
+      operationId: listOwnApplications
+      summary: Получить собственные заявки на подключение
+      security: [{sessionCookie: []}]
+      responses:
+        '200':
+          description: Заявки текущего пользователя
+          content:
+            application/json:
+              schema: {type: array, items: {$ref: '#/components/schemas/InstitutionApplication'}}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        default: {$ref: '#/components/responses/Failure'}
+    post:
+      operationId: createApplication
+      summary: Подать заявку на подключение, смену группы или заведения
+      description: Создает заявку со статусом pending. Членство и роль назначаются после рассмотрения заявки.
+      security: [{sessionCookie: []}]
+      parameters:
+        - $ref: '#/components/parameters/Origin'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/NewInstitutionApplication'}
+      responses:
+        '201': {description: Заявка сохранена}
+        '400': {$ref: '#/components/responses/InvalidRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/RecordNotFound'}
+        '409': {$ref: '#/components/responses/RecordConflict'}
+        default: {$ref: '#/components/responses/Failure'}
+  /api/administration/applications/{applicationId}:
+    parameters:
+      - $ref: '#/components/parameters/applicationId'
+    put:
+      operationId: updateApplication
+      summary: Изменить собственную активную заявку
+      security: [{sessionCookie: []}]
+      parameters:
+        - $ref: '#/components/parameters/Origin'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/NewInstitutionApplication'}
+      responses:
+        '204': {description: Изменения сохранены}
+        '400': {$ref: '#/components/responses/InvalidRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/RecordNotFound'}
+        '409': {$ref: '#/components/responses/RecordConflict'}
+        default: {$ref: '#/components/responses/Failure'}
+  /api/administration/applications/{applicationId}/withdraw:
+    parameters:
+      - $ref: '#/components/parameters/applicationId'
+    post:
+      operationId: withdrawApplication
+      summary: Отозвать собственную заявку
+      security: [{sessionCookie: []}]
+      parameters:
+        - $ref: '#/components/parameters/Origin'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ApplicationVersion'}
+      responses:
+        '204': {description: Изменения сохранены}
+        '400': {$ref: '#/components/responses/InvalidRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/RecordNotFound'}
+        '409': {$ref: '#/components/responses/RecordConflict'}
+        default: {$ref: '#/components/responses/Failure'}
+  /api/administration/institutions/{institutionId}/application-reviewers:
+    parameters:
+      - $ref: '#/components/parameters/institutionId'
+      - $ref: '#/components/parameters/CatalogQuery'
+    get:
+      operationId: reviewerCandidates
+      summary: Найти ответственных для фильтра очереди
+      security: [{sessionCookie: []}]
+      responses:
+        '200':
+          description: Подходящие сотрудники
+          content:
+            application/json:
+              schema: {type: array, items: {$ref: '#/components/schemas/ApplicationReviewer'}}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        default: {$ref: '#/components/responses/Failure'}
+  /api/administration/institutions/{institutionId}/applications:
+    parameters:
+      - $ref: '#/components/parameters/institutionId'
+    get:
+      operationId: reviewApplications
+      summary: Получить доступные заявки и количество ожидающих
+      security: [{sessionCookie: []}]
+      parameters:
+        - $ref: '#/components/parameters/CatalogQuery'
+        - {name: status, in: query, schema: {type: string, enum: [pending, approved, rejected, withdrawn]}}
+        - {name: role, in: query, schema: {type: string, enum: [student, teacher, admin]}}
+        - {name: groupId, in: query, schema: {type: integer, format: int64, minimum: 1}}
+        - {name: reviewerId, in: query, schema: {type: integer, format: int64, minimum: 1}}
+        - {name: after, in: query, schema: {type: integer, format: int64, minimum: 1}}
+      responses:
+        '200':
+          description: Результат запроса
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ApplicationPage'}
+        '400': {$ref: '#/components/responses/InvalidRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/RecordNotFound'}
+        '409': {$ref: '#/components/responses/RecordConflict'}
+        default: {$ref: '#/components/responses/Failure'}
+  /api/administration/institutions/{institutionId}/applications/{applicationId}:
+    parameters:
+      - $ref: '#/components/parameters/institutionId'
+      - $ref: '#/components/parameters/applicationId'
+    get:
+      operationId: reviewApplication
+      summary: Получить детали доступной заявки
+      security: [{sessionCookie: []}]
+      responses:
+        '200':
+          description: Результат запроса
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/InstitutionApplication'}
+        '400': {$ref: '#/components/responses/InvalidRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/RecordNotFound'}
+        '409': {$ref: '#/components/responses/RecordConflict'}
+        default: {$ref: '#/components/responses/Failure'}
+  /api/administration/institutions/{institutionId}/applications/{applicationId}/decision:
+    parameters:
+      - $ref: '#/components/parameters/institutionId'
+      - $ref: '#/components/parameters/applicationId'
+    post:
+      operationId: decideApplication
+      summary: Одобрить или отклонить заявку
+      security: [{sessionCookie: []}]
+      parameters:
+        - $ref: '#/components/parameters/Origin'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ApplicationDecision'}
+      responses:
+        '204': {description: Изменения сохранены}
+        '400': {$ref: '#/components/responses/InvalidRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/RecordNotFound'}
+        '409': {$ref: '#/components/responses/RecordConflict'}
+        default: {$ref: '#/components/responses/Failure'}
+  /api/administration/institutions/{institutionId}/applications/{applicationId}/reviewers:
+    parameters:
+      - $ref: '#/components/parameters/institutionId'
+      - $ref: '#/components/parameters/applicationId'
+    get:
+      operationId: applicationReviewers
+      summary: Найти допустимых ответственных
+      security: [{sessionCookie: []}]
+      parameters:
+        - $ref: '#/components/parameters/CatalogQuery'
+      responses:
+        '200':
+          description: Результат запроса
+          content:
+            application/json:
+              schema: {type: array, items: {$ref: '#/components/schemas/ApplicationReviewer'}}
+        '400': {$ref: '#/components/responses/InvalidRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/RecordNotFound'}
+        '409': {$ref: '#/components/responses/RecordConflict'}
+        default: {$ref: '#/components/responses/Failure'}
+  /api/administration/institutions/{institutionId}/applications/{applicationId}/reviewer:
+    parameters:
+      - $ref: '#/components/parameters/institutionId'
+      - $ref: '#/components/parameters/applicationId'
+    put:
+      operationId: assignApplication
+      summary: Назначить ответственного или вернуть автоматическую очередь
+      security: [{sessionCookie: []}]
+      parameters:
+        - $ref: '#/components/parameters/Origin'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ApplicationAssignment'}
+      responses:
+        '204': {description: Изменения сохранены}
+        '400': {$ref: '#/components/responses/InvalidRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/RecordNotFound'}
+        '409': {$ref: '#/components/responses/RecordConflict'}
+        default: {$ref: '#/components/responses/Failure'}
+  /api/administration/institutions/{institutionId}/groups/{groupId}/application-reviewers:
+    parameters:
+      - $ref: '#/components/parameters/institutionId'
+      - $ref: '#/components/parameters/groupId'
+    get:
+      operationId: groupApplicationReviewers
+      summary: Получить назначенных и подходящих ответственных группы
+      security: [{sessionCookie: []}]
+      parameters:
+        - $ref: '#/components/parameters/CatalogQuery'
+      responses:
+        '200':
+          description: Результат запроса
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ReviewerPage'}
+        '400': {$ref: '#/components/responses/InvalidRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/RecordNotFound'}
+        '409': {$ref: '#/components/responses/RecordConflict'}
+        default: {$ref: '#/components/responses/Failure'}
+    put:
+      operationId: setGroupApplicationReviewers
+      summary: Сохранить ответственных группы
+      security: [{sessionCookie: []}]
+      parameters:
+        - $ref: '#/components/parameters/Origin'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ReviewerSelection'}
+      responses:
+        '204': {description: Изменения сохранены}
+        '400': {$ref: '#/components/responses/InvalidRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/RecordNotFound'}
+        '409': {$ref: '#/components/responses/RecordConflict'}
         default: {$ref: '#/components/responses/Failure'}
   /api/administration/institutions/{institutionId}/groups:
     parameters:
@@ -276,6 +620,37 @@ paths:
         '403': {$ref: '#/components/responses/Forbidden'}
         '404': {$ref: '#/components/responses/RecordNotFound'}
         default: {$ref: '#/components/responses/Failure'}
+  /api/administration/institutions/{institutionId}/members/search:
+    parameters:
+      - $ref: '#/components/parameters/institutionId'
+    get:
+      operationId: searchMembers
+      summary: Найти пользователя по ФИО или email
+      description: Участники выбранного заведения доступны администрации и преподавателям. Поиск кандидатов для добавления и преподавателей дисциплины доступен администрации.
+      security: [{sessionCookie: []}]
+      parameters:
+        - name: q
+          in: query
+          description: ФИО, email или их фрагменты.
+          schema: {type: string, maxLength: 600}
+        - name: scope
+          in: query
+          schema: {type: string, enum: [members, invite, teachers], default: members}
+        - name: disciplineId
+          in: query
+          description: Обязателен при поиске преподавателей дисциплины.
+          schema: {type: integer, format: int64, minimum: 1}
+      responses:
+        '200':
+          description: До 15 совпадений по ФИО и email в допустимой области поиска
+          content:
+            application/json:
+              schema: {type: array, maxItems: 15, items: {$ref: '#/components/schemas/AdminMemberSummary'}}
+        '400': {$ref: '#/components/responses/InvalidRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/RecordNotFound'}
+        default: {$ref: '#/components/responses/Failure'}
   /api/administration/institutions/{institutionId}/members/lookup:
     parameters:
       - {$ref: '#/components/parameters/institutionId'}
@@ -404,6 +779,28 @@ paths:
         '403': {$ref: '#/components/responses/Forbidden'}
         '404': {$ref: '#/components/responses/RecordNotFound'}
         default: {$ref: '#/components/responses/Failure'}
+  /api/administration/institutions/{institutionId}/disciplines/{disciplineId}/assistants:
+    parameters:
+      - {$ref: '#/components/parameters/institutionId'}
+      - {name: disciplineId, in: path, required: true, schema: {type: integer, format: int64, minimum: 1}}
+    get:
+      operationId: listDisciplineAssistants
+      summary: Показать назначенных ассистентов дисциплины
+      description: Доступно администратору заведения и преподавателю этой дисциплины.
+      security: [{sessionCookie: []}]
+      responses:
+        '200':
+          description: Список ассистентов выбранной дисциплины
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/AdminMemberSummary'}
+        '400': {$ref: '#/components/responses/InvalidRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/RecordNotFound'}
+        default: {$ref: '#/components/responses/Failure'}
   /api/schedule/lessons:
     parameters:
       - {$ref: '#/components/parameters/scheduleInstitution'}
@@ -446,6 +843,29 @@ paths:
         '403': {$ref: '#/components/responses/Forbidden'}
         '503': {$ref: '#/components/responses/Unavailable'}
         default: {$ref: '#/components/responses/Failure'}
+  /api/schedule/slots:
+    put:
+      operationId: saveScheduleSlots
+      summary: Сохранить сетку пар заведения
+      security: [{sessionCookie: []}]
+      parameters:
+        - {$ref: '#/components/parameters/scheduleInstitution'}
+        - {$ref: '#/components/parameters/Origin'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ScheduleSlots'}
+      responses:
+        '200':
+          description: Сетка сохранена
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ScheduleSlots'}
+        '400': {$ref: '#/components/responses/InvalidRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        default: {$ref: '#/components/responses/Failure'}
   /api/schedule/lessons/{id}:
     parameters:
       - {in: path, name: id, required: true, schema: {type: integer, format: int64, minimum: 1}}
@@ -468,7 +888,15 @@ paths:
         default: {$ref: '#/components/responses/Failure'}
     patch:
       operationId: changeLesson
-      summary: Перенести или отменить занятие
+      summary: Перенести, отменить или изменить описание занятия
+      description: |
+        Администратор может переносить, отменять и редактировать занятия своего заведения.
+        Преподаватель может отменить свое предстоящее неотмененное занятие или изменить тему,
+        описание, обычный тип и формат при действующем назначении по дисциплине.
+        Для очного формата обязательны аудитория и адрес. Для онлайн-формата можно указать ссылку.
+        Изменение типа зачета или экзамена доступно администратору.
+        При редактировании scope=series обновляет всю серию, для преподавателя только предстоящие занятия.
+        Отмененные занятия сохраняют свои детали. Перенос и отмена действуют на один экземпляр.
       security: [{sessionCookie: []}]
       parameters:
         - {$ref: '#/components/parameters/Origin'}
@@ -487,6 +915,108 @@ paths:
         '401': {$ref: '#/components/responses/Unauthorized'}
         '403': {$ref: '#/components/responses/Forbidden'}
         '503': {$ref: '#/components/responses/Unavailable'}
+        '404': {$ref: '#/components/responses/RecordNotFound'}
+        '409': {$ref: '#/components/responses/RecordConflict'}
+        default: {$ref: '#/components/responses/Failure'}
+  /api/schedule/lessons/{id}/materials:
+    parameters:
+      - {in: path, name: id, required: true, schema: {type: integer, format: int64, minimum: 1}}
+      - {$ref: '#/components/parameters/scheduleInstitution'}
+    post:
+      operationId: createLessonMaterial
+      summary: Добавить материал к занятию
+      security: [{sessionCookie: []}]
+      parameters: [{$ref: '#/components/parameters/Origin'}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/LessonMaterialInput'}
+      responses:
+        '201': {description: Материал добавлен, content: {application/json: {schema: {$ref: '#/components/schemas/LessonMaterial'}}}}
+        '400': {$ref: '#/components/responses/InvalidRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/RecordNotFound'}
+        '409': {$ref: '#/components/responses/RecordConflict'}
+        default: {$ref: '#/components/responses/Failure'}
+  /api/schedule/lessons/{id}/materials/{resourceID}:
+    parameters:
+      - {in: path, name: id, required: true, schema: {type: integer, format: int64, minimum: 1}}
+      - {in: path, name: resourceID, required: true, schema: {type: integer, format: int64, minimum: 1}}
+      - {$ref: '#/components/parameters/scheduleInstitution'}
+    put:
+      operationId: updateLessonMaterial
+      summary: Изменить материал занятия
+      security: [{sessionCookie: []}]
+      parameters: [{$ref: '#/components/parameters/Origin'}]
+      requestBody: {required: true, content: {application/json: {schema: {$ref: '#/components/schemas/LessonMaterialInput'}}}}
+      responses:
+        '200': {description: Материал изменен, content: {application/json: {schema: {$ref: '#/components/schemas/LessonMaterial'}}}}
+        '400': {$ref: '#/components/responses/InvalidRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/RecordNotFound'}
+        '409': {$ref: '#/components/responses/RecordConflict'}
+        default: {$ref: '#/components/responses/Failure'}
+    delete:
+      operationId: deleteLessonMaterial
+      summary: Удалить материал занятия
+      security: [{sessionCookie: []}]
+      parameters: [{$ref: '#/components/parameters/Origin'}]
+      responses:
+        '204': {description: Материал удален}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/RecordNotFound'}
+        '409': {$ref: '#/components/responses/RecordConflict'}
+        default: {$ref: '#/components/responses/Failure'}
+  /api/schedule/lessons/{id}/assignments:
+    parameters:
+      - {in: path, name: id, required: true, schema: {type: integer, format: int64, minimum: 1}}
+      - {$ref: '#/components/parameters/scheduleInstitution'}
+    post:
+      operationId: createLessonAssignment
+      summary: Добавить задание к занятию
+      security: [{sessionCookie: []}]
+      parameters: [{$ref: '#/components/parameters/Origin'}]
+      requestBody: {required: true, content: {application/json: {schema: {$ref: '#/components/schemas/LessonAssignmentInput'}}}}
+      responses:
+        '201': {description: Задание добавлено, content: {application/json: {schema: {$ref: '#/components/schemas/LessonAssignment'}}}}
+        '400': {$ref: '#/components/responses/InvalidRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/RecordNotFound'}
+        '409': {$ref: '#/components/responses/RecordConflict'}
+        default: {$ref: '#/components/responses/Failure'}
+  /api/schedule/lessons/{id}/assignments/{resourceID}:
+    parameters:
+      - {in: path, name: id, required: true, schema: {type: integer, format: int64, minimum: 1}}
+      - {in: path, name: resourceID, required: true, schema: {type: integer, format: int64, minimum: 1}}
+      - {$ref: '#/components/parameters/scheduleInstitution'}
+    put:
+      operationId: updateLessonAssignment
+      summary: Изменить задание занятия
+      security: [{sessionCookie: []}]
+      parameters: [{$ref: '#/components/parameters/Origin'}]
+      requestBody: {required: true, content: {application/json: {schema: {$ref: '#/components/schemas/LessonAssignmentInput'}}}}
+      responses:
+        '200': {description: Задание изменено, content: {application/json: {schema: {$ref: '#/components/schemas/LessonAssignment'}}}}
+        '400': {$ref: '#/components/responses/InvalidRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/RecordNotFound'}
+        '409': {$ref: '#/components/responses/RecordConflict'}
+        default: {$ref: '#/components/responses/Failure'}
+    delete:
+      operationId: deleteLessonAssignment
+      summary: Удалить задание занятия
+      security: [{sessionCookie: []}]
+      parameters: [{$ref: '#/components/parameters/Origin'}]
+      responses:
+        '204': {description: Задание удалено}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
         '404': {$ref: '#/components/responses/RecordNotFound'}
         '409': {$ref: '#/components/responses/RecordConflict'}
         default: {$ref: '#/components/responses/Failure'}
@@ -512,6 +1042,11 @@ components:
       in: path
       required: true
       schema: {type: integer, format: int64, minimum: 1}
+    applicationId:
+      name: applicationId
+      in: path
+      required: true
+      schema: {type: integer, format: int64, minimum: 1}
     userId:
       name: userId
       in: path
@@ -523,7 +1058,18 @@ components:
       required: true
       description: Публичный адрес веб-приложения с протоколом и портом
       schema: {type: string}
+    CatalogQuery:
+      name: q
+      in: query
+      required: false
+      description: Поиск по части названия
+      schema: {type: string, maxLength: 100}
   responses:
+    CatalogEntries:
+      description: До 50 подходящих названий и идентификаторов учебной структуры
+      content:
+        application/json:
+          schema: {type: array, maxItems: 50, items: {$ref: '#/components/schemas/Institution'}}
     Session:
       description: Пользователь и его актуальный учебный контекст
       headers:
@@ -564,42 +1110,126 @@ components:
       properties:
         id: {type: integer, format: int64}
         name: {type: string}
+    ScheduleTeacher:
+      type: object
+      required: [id, name, email, firstName, lastName, middleName]
+      properties:
+        id: {type: integer, format: int64}
+        name: {type: string}
+        email: {type: string, format: email}
+        firstName: {type: string}
+        lastName: {type: string}
+        middleName: {type: string}
+    ScheduleSlot:
+      type: object
+      required: [number, startsAt, endsAt]
+      properties:
+        number: {type: integer, minimum: 1, maximum: 20}
+        startsAt: {type: string, pattern: '^([01][0-9]|2[0-3]):[0-5][0-9]$'}
+        endsAt: {type: string, pattern: '^([01][0-9]|2[0-3]):[0-5][0-9]$'}
+    ScheduleSlots:
+      type: object
+      required: [slots]
+      properties:
+        slots: {type: array, minItems: 1, maxItems: 20, items: {$ref: '#/components/schemas/ScheduleSlot'}}
+    LessonInfo:
+      type: object
+      required: [type, format]
+      properties:
+        type: {type: string, enum: [unspecified, lecture, seminar, practice, laboratory, consultation, credit, exam]}
+        format: {type: string, enum: [unspecified, offline, online]}
+        topic: {type: string, maxLength: 200}
+        room: {type: string, maxLength: 100}
+        address: {type: string, maxLength: 300}
+        meetingUrl: {type: string, maxLength: 2048}
+        description: {type: string, maxLength: 2000}
     ScheduleLesson:
       type: object
-      required: [id, discipline, teacher, groups, startsAt, endsAt, cancelled]
+      required: [id, discipline, teacher, groups, startsAt, endsAt, cancelled, pairNumber, type, format, topic, room, address, meetingUrl, description]
       properties:
         id: {type: integer, format: int64}
         discipline: {$ref: '#/components/schemas/ScheduleRef'}
-        teacher: {$ref: '#/components/schemas/ScheduleRef'}
+        teacher: {$ref: '#/components/schemas/ScheduleTeacher'}
         groups: {type: array, items: {$ref: '#/components/schemas/ScheduleRef'}}
         startsAt: {type: string, format: date-time}
         endsAt: {type: string, format: date-time}
         cancelled: {type: boolean}
+        seriesId: {type: integer, format: int64, description: Идентификатор еженедельной серии.}
+        pairNumber: {type: integer, nullable: true, minimum: 1, maximum: 20}
+        movedFrom: {type: string, format: date-time}
+        movedUntil: {type: string, format: date-time}
+        type: {type: string, enum: [unspecified, lecture, seminar, practice, laboratory, consultation, credit, exam]}
+        format: {type: string, enum: [unspecified, offline, online]}
+        topic: {type: string}
+        room: {type: string}
+        address: {type: string}
+        meetingUrl: {type: string}
+        description: {type: string}
     LessonDetail:
       allOf:
         - {$ref: '#/components/schemas/ScheduleLesson'}
         - type: object
           required: [materials, assignments]
           properties:
-            materials: {type: array, items: {$ref: '#/components/schemas/ScheduleRef'}}
-            assignments: {type: array, items: {$ref: '#/components/schemas/ScheduleRef'}}
+            materials: {type: array, items: {$ref: '#/components/schemas/LessonMaterial'}}
+            assignments: {type: array, items: {$ref: '#/components/schemas/LessonAssignment'}}
+    LessonMaterialInput:
+      type: object
+      additionalProperties: false
+      required: [title, url]
+      properties:
+        title: {type: string, minLength: 1, maxLength: 200}
+        description: {type: string, maxLength: 2000}
+        url: {type: string, format: uri, maxLength: 2048}
+    LessonMaterial:
+      allOf:
+        - {$ref: '#/components/schemas/LessonMaterialInput'}
+        - type: object
+          required: [id]
+          properties:
+            id: {type: integer, format: int64}
+    LessonAssignmentInput:
+      type: object
+      additionalProperties: false
+      required: [title]
+      properties:
+        title: {type: string, minLength: 1, maxLength: 200}
+        description: {type: string, maxLength: 4000}
+        url: {type: string, format: uri, maxLength: 2048}
+        dueAt: {type: string, format: date-time}
+    LessonAssignment:
+      allOf:
+        - {$ref: '#/components/schemas/LessonAssignmentInput'}
+        - type: object
+          required: [id]
+          properties:
+            id: {type: integer, format: int64}
     ScheduleWeek:
       type: object
-      required: [weekStart, timeZone, lessons]
+      required: [weekStart, timeZone, lessons, slots]
       properties:
         weekStart: {type: string, format: date, example: '2026-12-07'}
         timeZone: {type: string, example: Europe/Moscow}
         lessons: {type: array, items: {$ref: '#/components/schemas/ScheduleLesson'}}
+        slots: {type: array, items: {$ref: '#/components/schemas/ScheduleSlot'}}
     NewLesson:
       type: object
       additionalProperties: false
       required: [disciplineId, teacherId, groupIds, startsAt, endsAt]
       properties:
+        repeatWeekly: {type: boolean, default: false, description: Повторять занятие каждую неделю в местное время заведения.}
         disciplineId: {type: integer, format: int64, minimum: 1}
         teacherId: {type: integer, format: int64, minimum: 1}
         groupIds: {type: array, uniqueItems: true, minItems: 1, items: {type: integer, format: int64, minimum: 1}}
         startsAt: {type: string, format: date-time}
         endsAt: {type: string, format: date-time}
+        type: {type: string, enum: [unspecified, lecture, seminar, practice, laboratory, consultation, credit, exam]}
+        format: {type: string, enum: [unspecified, offline, online]}
+        topic: {type: string, maxLength: 200}
+        room: {type: string, maxLength: 100}
+        address: {type: string, maxLength: 300}
+        meetingUrl: {type: string, maxLength: 2048}
+        description: {type: string, maxLength: 2000}
     LessonChange:
       oneOf:
         - type: object
@@ -614,6 +1244,13 @@ components:
           required: [action]
           properties:
             action: {type: string, enum: [cancel]}
+        - type: object
+          additionalProperties: false
+          required: [action, info]
+          properties:
+            action: {type: string, enum: [edit]}
+            info: {$ref: '#/components/schemas/LessonInfo'}
+            scope: {type: string, enum: [occurrence, series], default: occurrence}
     Error:
       type: object
       required: [error]
@@ -625,9 +1262,107 @@ components:
       properties:
         id: {type: integer, format: int64}
         name: {type: string}
+    NewInstitutionApplication:
+      type: object
+      additionalProperties: false
+      required: [institutionId, role]
+      properties:
+        kind: {type: string, enum: [join, group_change, institution_change], default: join}
+        sourceGroupId: {type: integer, format: int64, minimum: 1}
+        version: {type: integer, format: int64, minimum: 1, description: Обязательна при изменении заявки}
+        institutionId: {type: integer, format: int64, minimum: 1}
+        role: {type: string, enum: [student, teacher, admin]}
+        groupId: {type: integer, format: int64, minimum: 1, description: Обязательна для студента}
+        disciplineIds:
+          type: array
+          minItems: 1
+          maxItems: 50
+          uniqueItems: true
+          description: Обязательны для преподавателя
+          items: {type: integer, format: int64, minimum: 1}
+        position: {type: string, minLength: 1, maxLength: 100, description: Обязательна для администратора}
+        comment: {type: string, maxLength: 500, description: Пояснение к заявке администратора}
+    InstitutionApplication:
+      type: object
+      required: [id, kind, institution, role, disciplines, status, createdAt, updatedAt, version, applicant, groupRouted]
+      properties:
+        id: {type: integer, format: int64}
+        institution: {$ref: '#/components/schemas/Institution'}
+        role: {type: string, enum: [student, teacher, admin]}
+        group: {$ref: '#/components/schemas/AdminGroup'}
+        disciplines: {type: array, items: {$ref: '#/components/schemas/AdminDiscipline'}}
+        position: {type: string}
+        comment: {type: string}
+        status: {type: string, enum: [pending, approved, rejected, withdrawn]}
+        createdAt: {type: string, format: date-time}
+        updatedAt: {type: string, format: date-time}
+        kind: {type: string, enum: [join, group_change, institution_change]}
+        version: {type: integer, format: int64}
+        sourceInstitution: {$ref: '#/components/schemas/Institution'}
+        sourceGroup: {$ref: '#/components/schemas/AdminGroup'}
+        applicant: {$ref: '#/components/schemas/ApplicationApplicant'}
+        assignedReviewer: {$ref: '#/components/schemas/ApplicationReviewer'}
+        reviewedBy: {$ref: '#/components/schemas/ApplicationReviewer'}
+        reviewComment: {type: string}
+        reviewedAt: {type: string, format: date-time}
+        groupRouted: {type: boolean}
+    ApplicationApplicant:
+      type: object
+      required: [id, email, firstName, lastName, nameVersion]
+      properties:
+        id: {type: integer, format: int64}
+        email: {type: string, format: email}
+        firstName: {type: string}
+        lastName: {type: string}
+        middleName: {type: string}
+        nameVersion: {type: integer, format: int64, minimum: 1}
+    ApplicationReviewer:
+      type: object
+      required: [id, name]
+      properties:
+        id: {type: integer, format: int64}
+        name: {type: string}
+        email: {type: string, format: email}
+    ApplicationVersion:
+      type: object
+      required: [version]
+      properties:
+        version: {type: integer, format: int64, minimum: 1}
+    ApplicationDecision:
+      type: object
+      required: [status, version, nameVersion]
+      properties:
+        status: {type: string, enum: [approved, rejected]}
+        comment: {type: string, maxLength: 500, description: Обязателен при отклонении}
+        version: {type: integer, format: int64, minimum: 1}
+        nameVersion: {type: integer, format: int64, minimum: 1}
+    ApplicationAssignment:
+      type: object
+      required: [version, reviewerId]
+      properties:
+        version: {type: integer, format: int64, minimum: 1}
+        reviewerId: {type: integer, format: int64, nullable: true}
+    ReviewerSelection:
+      type: object
+      required: [userIds]
+      properties:
+        userIds: {type: array, maxItems: 50, uniqueItems: true, items: {type: integer, format: int64}}
+    ReviewerPage:
+      type: object
+      required: [items, selected]
+      properties:
+        items: {type: array, items: {$ref: '#/components/schemas/ApplicationReviewer'}}
+        selected: {type: array, items: {$ref: '#/components/schemas/ApplicationReviewer'}}
+    ApplicationPage:
+      type: object
+      required: [items, pendingCount]
+      properties:
+        items: {type: array, maxItems: 15, items: {$ref: '#/components/schemas/InstitutionApplication'}}
+        pendingCount: {type: integer, minimum: 0}
+        nextAfter: {type: integer, format: int64}
     Session:
       type: object
-      required: [user, institutions, currentInstitution, roles]
+      required: [user, institutions, currentInstitution, roles, groups, studyGroups, canReviewApplications]
       properties:
         user:
           type: object
@@ -635,8 +1370,13 @@ components:
           properties:
             id: {type: integer, format: int64}
             email: {type: string, format: email}
+            firstName: {type: string}
+            lastName: {type: string}
+            middleName: {type: string}
+            nameVersion: {type: integer, format: int64}
         institutions:
           type: array
+          maxItems: 1
           items: {$ref: '#/components/schemas/Institution'}
         currentInstitution:
           type: object
@@ -648,6 +1388,12 @@ components:
         roles:
           type: array
           items: {type: string}
+        groups:
+          description: Названия учебных групп пользователя в выбранном заведении
+          type: array
+          items: {type: string}
+        studyGroups: {type: array, items: {$ref: '#/components/schemas/AdminGroup'}}
+        canReviewApplications: {type: boolean}
     HealthResponse:
       type: object
       additionalProperties: false
@@ -695,6 +1441,13 @@ components:
         name: {$ref: '#/components/schemas/RoleName'}
         groupId: {type: integer, format: int64, minimum: 1}
         disciplineId: {type: integer, format: int64, minimum: 1}
+    AdminMemberSummary:
+      type: object
+      required: [id, email]
+      properties:
+        id: {type: integer, format: int64}
+        email: {type: string, description: Адрес участника или пустая строка при отсутствии адреса.}
+        name: {type: string, description: Фамилия имя и отчество при наличии.}
     AdminMemberPage:
       type: object
       required: [items]
@@ -702,12 +1455,7 @@ components:
         items:
           type: array
           maxItems: 15
-          items:
-            type: object
-            required: [id, email]
-            properties:
-              id: {type: integer, format: int64}
-              email: {type: string, description: Адрес участника или пустая строка при отсутствии адреса.}
+          items: {$ref: '#/components/schemas/AdminMemberSummary'}
         nextAfter:
           type: string
           description: Курсор для запроса следующей порции. Присутствует, пока есть еще участники.
@@ -717,6 +1465,7 @@ components:
       properties:
         id: {type: integer, format: int64}
         email: {type: string, format: email}
+        name: {type: string, description: Фамилия имя и отчество при наличии.}
         roles:
           type: array
           items: {$ref: '#/components/schemas/AdminRole'}

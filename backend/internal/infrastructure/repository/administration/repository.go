@@ -33,7 +33,16 @@ func (r *Repository) Memberships(ctx context.Context, tx pgx.Tx, user account.Us
 	rows, err := tx.Query(ctx, `SELECT i.id, i.name, COALESCE(array_agg(DISTINCT
 		CASE a.role WHEN 'student' THEN 'Студент' WHEN 'teacher' THEN 'Преподаватель'
 		    WHEN 'assistant' THEN 'Ассистент' WHEN 'admin' THEN 'Администратор' END)
-		FILTER (WHERE a.role IS NOT NULL), ARRAY[]::text[])
+		FILTER (WHERE a.role IS NOT NULL), ARRAY[]::text[]),
+		ARRAY(SELECT g.name FROM group_members gm JOIN study_groups g
+			ON g.institution_id=gm.institution_id AND g.id=gm.group_id
+			WHERE gm.institution_id=i.id AND gm.user_id=$1 ORDER BY g.name,g.id),
+		COALESCE((SELECT jsonb_agg(jsonb_build_object('id',g.id,'name',g.name) ORDER BY g.name,g.id)
+			FROM group_members gm JOIN study_groups g ON g.institution_id=gm.institution_id AND g.id=gm.group_id
+			WHERE gm.institution_id=i.id AND gm.user_id=$1),'[]'::jsonb),
+		EXISTS (SELECT 1 FROM role_assignments r WHERE r.institution_id=i.id AND r.user_id=$1
+		  AND (r.role='admin' OR (r.role='teacher' AND EXISTS (
+		    SELECT 1 FROM group_application_reviewers gr WHERE gr.institution_id=i.id AND gr.user_id=$1))))
 		FROM institution_members m JOIN institutions i ON i.id=m.institution_id
 		LEFT JOIN role_assignments a USING (institution_id,user_id)
 		WHERE m.user_id=$1 GROUP BY i.id ORDER BY i.id`, user.ID)
@@ -42,7 +51,7 @@ func (r *Repository) Memberships(ctx context.Context, tx pgx.Tx, user account.Us
 	}
 	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (account.Membership, error) {
 		var m account.Membership
-		err := row.Scan(&m.Institution.ID, &m.Institution.Name, &m.Roles)
+		err := row.Scan(&m.Institution.ID, &m.Institution.Name, &m.Roles, &m.Groups, &m.StudyGroups, &m.CanReviewApplications)
 		return m, err
 	})
 }
@@ -149,6 +158,12 @@ func (r *Repository) CreateGroup(ctx context.Context, actor model.Actor, name st
 func requireGroup(ctx context.Context, tx pgx.Tx, institutionID, groupID int64) error {
 	var id int64
 	return dbError(tx.QueryRow(ctx, "SELECT id FROM study_groups WHERE institution_id=$1 AND id=$2", institutionID, groupID).Scan(&id))
+}
+
+func requireDiscipline(ctx context.Context, tx pgx.Tx, institutionID, disciplineID int64) error {
+	var id int64
+	err := tx.QueryRow(ctx, "SELECT id FROM disciplines WHERE institution_id=$1 AND id=$2", institutionID, disciplineID).Scan(&id)
+	return dbError(err)
 }
 
 // Администрация видит дисциплины заведения, преподаватель только те, которые ведет.

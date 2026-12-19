@@ -4,6 +4,12 @@
 
 Состав MVP — согласно [PRD][prd] и [OnePager][onepager], бизнес-правила — согласно [SRS][srs] и [User Stories][us], приёмочные проверки — согласно [RTM][rtm].
 
+## Ограничение первой версии
+
+Платформа поддерживает несколько учебных заведений, при этом одна учетная запись может иметь не более одного подтвержденного членства. Студент, преподаватель и администратор работают в рамках своего заведения. Дополнительные роли относятся к тому же заведению.
+
+При регистрации пользователь выбирает заведение и отправляет заявку. После одобрения кабинет автоматически открывается в подтвержденном учебном контексте. Интерфейс открывает единственное подтвержденное заведение автоматически. Уникальные ограничения БД и транзакции рассмотрения обеспечивают это правило при одновременных запросах. Смена заведения выполняется через заявку с атомарным изменением членства и соответствующих назначений.
+
 ## Стек backend
 
 - **Go** — backend; **PostgreSQL** — база данных.
@@ -55,30 +61,6 @@ flowchart TB
 
     classDef person fill:#173f68,color:#fff,stroke:#0d2947
     classDef system fill:#1964a3,color:#fff,stroke:#124b7a
-    classDef external fill:#eceff2,color:#333,stroke:#777
-```
-
-## C4: контейнеры
-
-Web-приложение обращается к одному Go-backend по HTTP API. Backend исполняет сценарии и работает с хранилищем учебных записей и внешней доставкой email. Контейнер здесь означает приложение или хранилище в модели C4. Учебные записи хранятся в PostgreSQL.
-
-```mermaid
-%%{init: {"theme": "default", "look": "classic", "layout": "dagre", "flowchart": {"htmlLabels": true, "wrappingWidth": 260, "nodeSpacing": 40, "rankSpacing": 60}}}%%
-flowchart LR
-    user(["<b>Пользователь</b><br/>[Person]<br/>Студент или сотрудник с<br/>назначенными правами"]):::person
-    subgraph system["StudApp · Software System"]
-        web["<b>Web-приложение</b><br/>[Container · Web]<br/>Пользовательские действия и<br/>результаты"]:::container
-        backend["<b>Backend</b><br/>[Container · Go, модульный монолит]<br/>Учебные сценарии и контроль<br/>доступа"]:::container
-        data[("<b>Учебные записи</b><br/>[Container · PostgreSQL]<br/>Контексты, занятия, задания,<br/>сдачи и результаты")]:::container
-    end
-    email["<b>Email-доставка</b><br/>[External Software System]<br/>Доставка уведомлений по email"]:::external
-    user -->|"Выполняет учебные действия"| web
-    web -->|"Передаёт запросы и получает<br/>результаты<br/>[HTTP API]"| backend
-    backend -->|"Читает и сохраняет данные"| data
-    backend -->|"Отправляет уведомления<br/>включённого канала"| email
-
-    classDef person fill:#173f68,color:#fff,stroke:#0d2947
-    classDef container fill:#d7e8f7,color:#15334f,stroke:#427fae
     classDef external fill:#eceff2,color:#333,stroke:#777
 ```
 

@@ -15,7 +15,7 @@ import (
 
 type testAccounts struct{}
 
-func (testAccounts) Register(_ context.Context, email, password string) error {
+func (testAccounts) Register(_ context.Context, email, password string, _ model.Name) error {
 	switch email {
 	case "invalid":
 		return service.ErrInvalidEmail
@@ -32,6 +32,18 @@ func (testAccounts) Login(_ context.Context, email, password, token string) (str
 		return "session-cookie", nil
 	}
 	return "", service.ErrUnauthorized
+}
+func (testAccounts) CompleteName(_ context.Context, token string, name model.Name) error {
+	if token != "session-cookie" {
+		return service.ErrUnauthorized
+	}
+	if strings.TrimSpace(name.FirstName) == "" || strings.TrimSpace(name.LastName) == "" {
+		return service.ErrInvalidName
+	}
+	return nil
+}
+func (a testAccounts) UpdateName(ctx context.Context, token string, name model.Name) error {
+	return a.CompleteName(ctx, token, name)
 }
 func (testAccounts) Logout(context.Context, string) error { return nil }
 func (testAccounts) Session(_ context.Context, token string, selected *int64) (model.Session, error) {
@@ -52,6 +64,8 @@ func TestAccountRoutes(t *testing.T) {
 		status                                  int
 	}{
 		{"register with 8 characters", "POST", "/register", origin, `{"email":"new@example.test","password":"New-123!"}`, "", 201},
+		{"registration with name", "POST", "/register", origin, `{"email":"new@example.test","password":"New-123!","firstName":"Иван","lastName":"Иванов"}`, "", 201},
+		{"missing registration name", "POST", "/register", origin, `{"email":"new@example.test","password":"New-123!","firstName":"Иван","lastName":""}`, "", 400},
 		{"invalid registration", "POST", "/register", origin, `{"email":"invalid","password":"registration-password"}`, "", 400},
 		{"reject password with 7 characters", "POST", "/register", origin, `{"email":"new@example.test","password":"New-12!"}`, "", 400},
 		{"occupied email", "POST", "/register", origin, `{"email":"student@example.test","password":"registration-password"}`, "", 409},

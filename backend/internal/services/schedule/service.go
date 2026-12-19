@@ -35,10 +35,52 @@ func (s *Service) Detail(ctx context.Context, a m.Actor, id int64) (m.Detail, er
 	if err != nil {
 		return m.Detail{}, err
 	}
-	materials, err := visible(ctx, s.materials, a, id)
+	materials, err := s.Materials(ctx, a, id)
 	if err != nil {
 		return m.Detail{}, err
 	}
-	assignments, err := visible(ctx, s.assignments, a, id)
+	assignments, err := s.Assignments(ctx, a, id)
 	return m.Detail{Lesson: lesson, Materials: materials, Assignments: assignments}, err
+}
+
+func (s *Service) Materials(ctx context.Context, a m.Actor, id int64) ([]m.Material, error) {
+	items, err := s.Repository.Materials(ctx, a, id)
+	if err != nil {
+		return nil, err
+	}
+	refs, err := visible(ctx, s.materials, a, id)
+	if err != nil {
+		return nil, err
+	}
+	for _, ref := range refs {
+		items = append(items, m.Material{ID: ref.ID, Title: ref.Name})
+	}
+	return items, nil
+}
+
+func (s *Service) Assignments(ctx context.Context, a m.Actor, id int64) ([]m.Assignment, error) {
+	items, err := s.Repository.Assignments(ctx, a, id)
+	if err != nil {
+		return nil, err
+	}
+	refs, err := visible(ctx, s.assignments, a, id)
+	if err != nil {
+		return nil, err
+	}
+	for _, ref := range refs {
+		items = append(items, m.Assignment{ID: ref.ID, Title: ref.Name})
+	}
+	return items, nil
+}
+
+func (s *Service) SaveMaterial(ctx context.Context, a m.Actor, lessonID, id int64, input m.ResourceInput) (m.Material, error) {
+	return s.Repository.SaveMaterial(ctx, a, lessonID, id, input)
+}
+
+func (s *Service) SaveAssignment(ctx context.Context, a m.Actor, lessonID, id int64, input m.ResourceInput) (m.Assignment, error) {
+	return s.Repository.SaveAssignment(ctx, a, lessonID, id, input)
+}
+
+func (s *Service) DeleteResource(ctx context.Context, a m.Actor, lessonID, id int64, kind string) error {
+	return s.Repository.DeleteResource(ctx, a, lessonID, id, kind)
 }

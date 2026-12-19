@@ -43,6 +43,9 @@ func prepare() error {
 		if err := fixtureSchedule.Seed(ctx, tx); err != nil {
 			return errors.New("Не удалось подготовить тестовое расписание")
 		}
+		if err := fixtureAccounts.SeedApplications(ctx, tx, password); err != nil {
+			return fmt.Errorf("Не удалось подготовить тестовые заявки: %w", err)
+		}
 		return nil
 	})
 }

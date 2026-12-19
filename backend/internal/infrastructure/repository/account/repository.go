@@ -17,9 +17,10 @@ type Repository struct {
 func New(pool *pgxpool.Pool) *Repository { return &Repository{pool: pool} }
 
 var ErrEmailTaken = errors.New("email already registered")
+var ErrNameAlreadySet = errors.New("account name already set")
 
-func (r *Repository) CreateUser(ctx context.Context, email, passwordHash string) error {
-	_, err := InsertUser(ctx, r.pool, email, passwordHash)
+func (r *Repository) CreateUser(ctx context.Context, email, passwordHash string, name model.Name) error {
+	_, err := InsertUser(ctx, r.pool, email, passwordHash, name)
 	return err
 }
 
@@ -27,10 +28,10 @@ type rowQuerier interface {
 	QueryRow(context.Context, string, ...any) pgx.Row
 }
 
-func InsertUser(ctx context.Context, db rowQuerier, email, passwordHash string) (int64, error) {
+func InsertUser(ctx context.Context, db rowQuerier, email, passwordHash string, name model.Name) (int64, error) {
 	var id int64
-	err := db.QueryRow(ctx, `INSERT INTO users (email, password_hash) VALUES ($1, $2)
-		ON CONFLICT (email) DO NOTHING RETURNING id`, email, passwordHash).Scan(&id)
+	err := db.QueryRow(ctx, `INSERT INTO users (email, password_hash, first_name, last_name, middle_name) VALUES ($1, $2, $3, $4, $5)
+		ON CONFLICT (email) DO NOTHING RETURNING id`, email, passwordHash, name.FirstName, name.LastName, name.MiddleName).Scan(&id)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return 0, ErrEmailTaken
 	}
@@ -63,6 +64,39 @@ func (r *Repository) DeleteSession(ctx context.Context, hash []byte) error {
 	return err
 }
 
+func (r *Repository) CompleteName(ctx context.Context, hash []byte, name model.Name) error {
+	return r.WithSession(ctx, hash, func(tx pgx.Tx, user model.User, current *int64) (*int64, error) {
+		if user.Name == name {
+			return current, nil
+		}
+		result, err := tx.Exec(ctx, `UPDATE users SET first_name=$2,last_name=$3,middle_name=$4,name_version=name_version+1
+			WHERE id=$1 AND first_name='' AND last_name=''`, user.ID, name.FirstName, name.LastName, name.MiddleName)
+		if err != nil {
+			return nil, err
+		}
+		if result.RowsAffected() == 0 {
+			var saved model.Name
+			if err := tx.QueryRow(ctx, "SELECT first_name,last_name,middle_name FROM users WHERE id=$1", user.ID).
+				Scan(&saved.FirstName, &saved.LastName, &saved.MiddleName); err != nil {
+				return nil, err
+			}
+			if saved != name {
+				return nil, ErrNameAlreadySet
+			}
+		}
+		return current, nil
+	})
+}
+
+func (r *Repository) UpdateName(ctx context.Context, hash []byte, name model.Name) error {
+	return r.WithSession(ctx, hash, func(tx pgx.Tx, user model.User, current *int64) (*int64, error) {
+		_, err := tx.Exec(ctx, `UPDATE users SET first_name=$2,last_name=$3,middle_name=$4,name_version=name_version+1
+			WHERE id=$1 AND (first_name,last_name,middle_name) IS DISTINCT FROM ($2,$3,$4)`,
+			user.ID, name.FirstName, name.LastName, name.MiddleName)
+		return current, err
+	})
+}
+
 var ErrNoSession = errors.New("session is missing or expired")
 
 // Блокировка строки упорядочивает выбор заведения, чтение сессии и выход.
@@ -70,10 +104,10 @@ func (r *Repository) WithSession(ctx context.Context, hash []byte, selectInstitu
 	return pgx.BeginFunc(ctx, r.pool, func(tx pgx.Tx) error {
 		var user model.User
 		var current *int64
-		err := tx.QueryRow(ctx, `SELECT u.id, u.email, s.institution_id
+		err := tx.QueryRow(ctx, `SELECT u.id, u.email, u.first_name, u.last_name, u.middle_name, u.name_version, s.institution_id
 			FROM account_sessions s JOIN users u ON u.id = s.user_id
 			WHERE s.token_hash = $1 AND s.expires_at > clock_timestamp()
-			FOR UPDATE OF s`, hash).Scan(&user.ID, &user.Email, &current)
+			FOR UPDATE OF s`, hash).Scan(&user.ID, &user.Email, &user.FirstName, &user.LastName, &user.MiddleName, &user.NameVersion, &current)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return ErrNoSession
 		}

@@ -24,7 +24,7 @@ export function Login({ busy, message, registeredEmail, onLogin }: LoginProps) {
       <label htmlFor="password">Пароль</label>
       <input id="password" name="password" type="password" required autoComplete="current-password" />
       <Notice message={message} />
-      <button className="primary" disabled={busy}>{busy ? 'Входим…' : 'Войти'}<i className="arrow" aria-hidden="true" /></button>
+      <button className="primary" disabled={busy}>{busy ? 'Входим…' : 'Войти'}</button>
     </form>
     <a className="account-link" href="/register">Создать учетную запись</a>
   </>
@@ -52,18 +52,5 @@ export function Picker({ session, busy, select }: {
           ? <span className="selected-tag">✓ Выбрано</span> : <i className="arrow" aria-hidden="true" />}
       </button>
     )}</div>
-  </>
-}
-
-export function Cabinet({ session, switchInstitution }: { session: Session; switchInstitution: () => void }) {
-  return <>
-    <h1>Личный кабинет</h1>
-    <dl>
-      <dt>Учетная запись</dt><dd>{session.user.email}</dd>
-      <dt>Учебное заведение</dt><dd>{session.currentInstitution?.name}</dd>
-      <dt>Роли в этом заведении</dt>
-      <dd>{session.roles.length ? session.roles.map(role => <span key={role} className="role">{role}</span>) : 'Роли пока не назначены'}</dd>
-    </dl>
-    {session.institutions.length > 1 && <button className="secondary" onClick={switchInstitution}>Сменить заведение</button>}
   </>
 }

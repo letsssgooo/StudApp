@@ -5,6 +5,7 @@ import (
 	"errors"
 
 	"github.com/jackc/pgx/v5"
+	model "github.com/letsssgooo/StudApp/internal/entity/account"
 	admin "github.com/letsssgooo/StudApp/internal/entity/administration"
 )
 
@@ -23,7 +24,7 @@ func (r *Repository) CreateFirstAdmin(ctx context.Context, email, passwordHash, 
 		if initialized {
 			return ErrInstitutionExists
 		}
-		userID, err := InsertUser(ctx, tx, email, passwordHash)
+		userID, err := InsertUser(ctx, tx, email, passwordHash, model.Name{})
 		if err != nil {
 			return err
 		}

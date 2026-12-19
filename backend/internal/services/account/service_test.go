@@ -32,15 +32,19 @@ func TestPasswordStorage(t *testing.T) {
 func TestSessionReflectsMemberships(t *testing.T) {
 	a, b := model.Institution{ID: 1, Name: "А"}, model.Institution{ID: 2, Name: "Б"}
 	user := model.User{ID: 1}
-	rows := []model.Membership{{Institution: a, Roles: []string{"Студент"}}, {Institution: b, Roles: []string{"Преподаватель"}}}
+	rows := []model.Membership{{Institution: a, Roles: []string{"Студент"}, Groups: []string{"ПМИ249"}}, {Institution: b, Roles: []string{"Преподаватель"}}}
 	id := b.ID
 	selected := buildSession(user, rows, &id)
-	if selected.CurrentInstitution.ID != id || len(selected.Roles) != 1 || selected.Roles[0] != "Преподаватель" {
+	if selected.CurrentInstitution.ID != id || len(selected.Roles) != 1 || selected.Roles[0] != "Преподаватель" || len(selected.Groups) != 0 {
 		t.Fatal("роли заведения не совпадают")
 	}
 	revoked := buildSession(user, rows[:1], &id)
-	if revoked.CurrentInstitution != nil || len(revoked.Roles) != 0 || len(revoked.Institutions) != 1 {
+	if revoked.CurrentInstitution != nil || len(revoked.Roles) != 0 || len(revoked.Groups) != 0 || len(revoked.Institutions) != 1 {
 		t.Fatal("удаленное членство осталось доступным")
+	}
+	selected = buildSession(user, rows, &a.ID)
+	if len(selected.Groups) != 1 || selected.Groups[0] != "ПМИ249" {
+		t.Fatal("группы выбранного заведения не совпадают")
 	}
 }
 
@@ -93,6 +97,12 @@ func TestPostgresAccount(t *testing.T) {
 	migrate("V1__create_users.sql")
 	exec("INSERT INTO users DEFAULT VALUES")
 	migrate("V2__account_sessions.sql")
+	migrate("V3__administration.sql")
+	migrate("V4__schedule.sql")
+	migrate("V5__account_names.sql")
+	migrate("V6__institution_applications.sql")
+	migrate("V7__lesson_details_and_slots.sql")
+	migrate("V8__application_review_workflow.sql")
 	var legacy int64
 	if err = db.QueryRow(ctx, "SELECT id FROM users WHERE email IS NULL").Scan(&legacy); err != nil || legacy != 1 {
 		t.Fatal("запись V1 не сохранилась", err)
@@ -137,7 +147,7 @@ func TestPostgresAccount(t *testing.T) {
 		t.Fatal("отозванная роль доступна")
 	}
 	members.list = members.list[:1]
-	if v := session(nil, nil); v.CurrentInstitution != nil || len(v.Institutions) != 1 {
+	if v := session(nil, nil); v.CurrentInstitution == nil || v.CurrentInstitution.ID != a.ID || len(v.Institutions) != 1 {
 		t.Fatal("отозванное членство доступно")
 	}
 	session(&b.ID, ErrForbidden)
